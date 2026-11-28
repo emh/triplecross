@@ -11,7 +11,7 @@ npm ci
 npm start
 ```
 
-Open the localhost address printed by Wrangler. On the first run, confirm the local database migration if prompted. Startup seeds local D1 with 750 boards per size. Each previously assigned edition keeps its original board and rules, including saved games. New assignments draw only from the full-row/full-column library. Development and tests work without Cloudflare credentials.
+Open the localhost address printed by Wrangler. On the first run, confirm the local database migration if prompted. Startup seeds local D1 with 750 boards per size. Daily editions draw from the full-row/full-column library with a starting word in all nine squares. Development and tests work without Cloudflare credentials.
 
 `npm test` exercises the daily calendar, real Worker/D1 requests, concurrent starts and hints, completed games, analytics, and the full library verifier. `npm run stats` prints local visits and game results by UTC day.
 

@@ -34,9 +34,12 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   t.after(() => server.close());
   await server.listen();
   const { DB: db } = await server.getWorker().getEnv();
-  for (const file of ['0001_daily_game.sql', '0002_grid_line_puzzles.sql', '0003_daily_puzzle_coverage.sql']) {
+  async function migrate(file) {
     const schema = await readFile(new URL('../server/migrations/' + file, import.meta.url), 'utf8');
     for (const sql of unstable_splitSqlQuery(schema)) await db.prepare(sql).run();
+  }
+  for (const file of ['0001_daily_game.sql', '0002_grid_line_puzzles.sql', '0003_daily_puzzle_coverage.sql']) {
+    await migrate(file);
   }
   const token = crypto.randomUUID(), other = crypto.randomUUID();
   const send = (path, data, key = token) => server.fetch('/api/' + path, {
@@ -60,12 +63,22 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('uncovered', 3, JSON.stringify(uncovered)).run();
   assert.equal(await db.prepare("SELECT id FROM eligible_daily_puzzles WHERE id='uncovered'").first(), null);
   await db.prepare('INSERT INTO daily_puzzles VALUES (?,?,?)').bind('2026-01-02', 3, 'uncovered').run();
-  assert.deepEqual(await assignedPuzzle(db, '2026-01-02', 3, '2026-01-01'), uncovered);
-  // A board pinned by the old Worker retains its original rule even after reseeding.
   delete legacy.rulesVersion;
   await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('legacy', 3, JSON.stringify(legacy)).run();
   await db.prepare('INSERT INTO daily_puzzles VALUES (?,?,?)').bind('2026-01-01', 3, 'legacy').run();
-  assert.equal((await assignedPuzzle(db, '2026-01-01', 3, '2026-01-01')).rulesVersion, 1);
+  await db.prepare('INSERT INTO daily_puzzles VALUES (?,?,?)').bind('2026-01-02', 4, '4-0').run();
+  await db.prepare("INSERT INTO visitors(id) VALUES ('tester')").run();
+  await db.prepare("INSERT INTO games(visitor_id,day,size,state) SELECT 'tester',day,size,'{}' FROM daily_puzzles").run();
+  await migrate('0004_retire_testing_editions.sql');
+  assert.deepEqual((await db.prepare('SELECT day,size,puzzle_id FROM daily_puzzles').all()).results,
+    [{ day: '2026-01-02', size: 4, puzzle_id: '4-0' }]);
+  assert.deepEqual((await db.prepare('SELECT day,size FROM games').all()).results, [{ day: '2026-01-02', size: 4 }]);
+  for (const day of ['2026-01-01', '2026-01-02']) {
+    const replacement = await assignedPuzzle(db, day, 3, '2026-01-01');
+    assert.equal(replacement.rulesVersion, 2);
+    assert.equal(new Set(replacement.clues.map(([box]) => box)).size, 9);
+  }
+  await db.prepare("DELETE FROM games WHERE visitor_id='tester'").run();
   const visit = { id: crypto.randomUUID(), page: 'home', referrer: 'https://example.org/private/search' };
   await Promise.all([post('visit', visit), post('visit', visit)]);
   assert.equal(await db.prepare('SELECT count(*) FROM visits').first('count(*)'), 1);
