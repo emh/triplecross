@@ -5,21 +5,29 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>Triple Cross · Daily Word Square Puzzles</title>
-  <meta name="description" content="Play Triple Cross, a free daily word puzzle. Fill nine word squares with matching rows and columns. Choose a small, medium, or large puzzle and learn the rules.">
+  <meta name="description" content="Play Triple Cross, a free daily word puzzle. Fill word squares with matching rows and columns. Choose a Tiny, Small, Medium, or Large puzzle and learn the rules.">
   <link rel="canonical" href="./">
   <link rel="icon" href="./favicon.png" type="image/png">
+  <link rel="stylesheet" href="./theme.css">
+  <script src="./theme.js"></script>
   <link rel="stylesheet" href="./home.css">
 </head>
 <body>
   <header class="masthead"><div class="wrap masthead-inner">
     <a class="brand" href="./"><img src="./favicon.png" alt="" width="28" height="28">Triple Cross</a>
+    <button type="button" id="themeToggle" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path class="moon" d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/>
+        <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+      </svg>
+    </button>
   </div></header>
   <main class="wrap">
     <section class="hero" aria-labelledby="title">
       <div><h1 id="title">Daily word<br>squares<span>.</span></h1>
-        <p>Fill nine squares from a single word bank. Every row and column must spell a word, and every crossing letter has to match.</p>
+        <p>Fill the squares from a single word bank. Every row and column must spell a word, and every crossing letter has to match.</p>
       </div>
-      <figure class="example" aria-label="Example from a small puzzle. The selected row spells AGE. Pale blue letters are fixed clues.">
+      <figure class="example" aria-label="Example from a small puzzle. The selected row spells AGE. Blue letters are fixed clues.">
         <div class="example-grid" aria-hidden="true">
           <div class="mini-square"><b></b><b></b><b></b><b class="selected">A</b><b class="selected">G</b><b class="selected">E</b><b class="fixed">Y</b><b class="fixed">O</b><b class="fixed">W</b></div>
           <div class="mini-square"><b class="fixed">J</b><b></b><b></b><b class="fixed">A</b><b></b><b></b><b class="fixed">B</b><b></b><b></b></div>
@@ -36,9 +44,10 @@
     <section class="daily" aria-labelledby="daily-title">
       <h2 id="daily-title">Today’s puzzles</h2>
       <div class="choices">
-        <a class="choice" href="./play/?size=3" data-size="3"><div><h3>Small</h3><p>3-letter words</p></div><span class="play-label">Play</span></a>
-        <a class="choice" href="./play/?size=4" data-size="4"><div><h3>Medium</h3><p>4-letter words</p></div><span class="play-label">Play</span></a>
-        <a class="choice" href="./play/?size=5" data-size="5"><div><h3>Large</h3><p>5-letter words</p></div><span class="play-label">Play</span></a>
+        <a class="choice" href="./play/?size=2" data-size="2"><div><h3>Tiny</h3><p>3-letter words</p><p>2 × 2 squares</p></div><span class="play-label">Play</span></a>
+        <a class="choice" href="./play/?size=3" data-size="3"><div><h3>Small</h3><p>3-letter words</p><p>3 × 3 squares</p></div><span class="play-label">Play</span></a>
+        <a class="choice" href="./play/?size=4" data-size="4"><div><h3>Medium</h3><p>4-letter words</p><p>3 × 3 squares</p></div><span class="play-label">Play</span></a>
+        <a class="choice" href="./play/?size=5" data-size="5"><div><h3>Large</h3><p>5-letter words</p><p>3 × 3 squares</p></div><span class="play-label">Play</span></a>
       </div>
     </section>
     <section class="rules" id="rules" aria-labelledby="rules-title">
@@ -46,8 +55,8 @@
       <dl>
         <div><dt>Choose a line</dt><dd>Tap a cell to select a line. If one line is filled and the other is open, the open line is selected. Tap the same cell again to switch direction, or a third time to deselect.</dd></div>
         <div><dt>Build the crossings</dt><dd>Tap a word to place it. Read across from left to right and down from top to bottom. A line filled by crossing words counts, too.</dd></div>
-        <div><dt>Watch the repeats</dt><dd>Use each word at most once per square, once across each full row, and once down each full column. If CAT is the top row of the upper-left square, it can’t be the top row of either square to its right. It can be the top row of the center square.</dd></div>
-        <div><dt>Use the clues</dt><dd>Pale blue letters are fixed. A hint adds another fixed word. To change a word you placed, select its line and tap another matching word. The trash button clears the line.</dd></div>
+        <div><dt>Watch the repeats</dt><dd>Use each word at most once per square, once across each full row, and once down each full column. If CAT is the top row of the upper-left square, it can’t also be the top row of the square to its right. It can be the top row of a square in the next band down.</dd></div>
+        <div><dt>Use the clues</dt><dd>Blue letters are fixed. A hint adds another fixed word. To change a word you placed, select its line and tap another matching word. The trash button clears the line.</dd></div>
       </dl>
     </section>
   </main>

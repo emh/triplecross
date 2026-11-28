@@ -1,22 +1,24 @@
 import { post, visit } from './api.mjs';
-import {boxes,puzzleData,puzzleNumber,crossing,matchingWords,preferredAxis} from './model.mjs';
+import {puzzleData,puzzleNumber,crossing,matchingWords,preferredAxis} from './model.mjs';
 
 const $=id=>document.getElementById(id);
 const board=$('board'), bank=$('bank'), removeWord=$('removeWord');
 const howTo = $('howTo'), finish = $('finish');
-const names = { 3: 'Small', 4: 'Medium', 5: 'Large' };
+const names = { 2: 'Tiny', 3: 'Small', 4: 'Medium', 5: 'Large' };
 const requested = Number(new URLSearchParams(location.search).get('size'));
-const size = Object.hasOwn(names, requested) ? requested : 3;
+const category = Object.hasOwn(names, requested) ? requested : 3;
 let day, puzzle, game, won = false, busy = false, noticeTimer;
 let lineFilter = null, clockStart = null;
 let pendingPlacement = null;
 const cellEls=[];
 function buildBoard(){
   board.replaceChildren();cellEls.length=0;
+  const size=puzzle.size;
   document.querySelector('main').dataset.size=size;
+  board.style.setProperty('--grid-side',puzzle.gridSide);
   document.querySelector('main').style.setProperty('--size',size);
-  board.setAttribute('aria-label','Nine '+size+' by '+size+' word squares');
-  for(const b of boxes){
+  board.setAttribute('aria-label',puzzle.boxes.length+' '+size+' by '+size+' word squares');
+  for(const b of puzzle.boxes){
     const group=document.createElement('div');
     group.className='box';group.role='group';group.setAttribute('aria-label','Box '+(b+1));
     for(let n=0;n<puzzle.cellCount;n++){
@@ -43,7 +45,7 @@ function checkpoint() {
   const elapsedMs = Math.floor(elapsedNow());
   if (elapsedMs <= lastCheckpoint) return;
   lastCheckpoint = elapsedMs;
-  post('time', { day, size, elapsedMs }, true).catch(() => { lastCheckpoint = 0; });
+  post('time', { day, size: category, elapsedMs }, true).catch(() => { lastCheckpoint = 0; });
 }
 function acceptSnapshot(snapshot) {
   const localTime = game ? elapsedNow() : 0;
@@ -77,12 +79,12 @@ function slotDesc(s){return 'box '+(1+puzzle.boxOf(s))+', '+puzzle.names[s%puzzl
 function selectedSlot(){
   if(!lineFilter)return null;
   const {box,n,axis}=lineFilter;
-  return puzzle.roleAt(box,Math.floor(n/size),n%size,axis);
+  return puzzle.roleAt(box,Math.floor(n/puzzle.size),n%puzzle.size,axis);
 }
 function selectedWord(){
   if(!lineFilter)return null;
   const {box,n,axis}=lineFilter;
-  return crossing(puzzle,game,box,Math.floor(n/size),n%size)[axis];
+  return crossing(puzzle,game,box,Math.floor(n/puzzle.size),n%puzzle.size)[axis];
 }
 function clearSelection(){
   const scroll=lineFilter?.scrollBefore??wordListScroller().scrollTop;
@@ -116,8 +118,8 @@ function highlightSelection(){
 }
 function span(cls,text){const el=document.createElement('span');el.className=cls;el.textContent=text;return el;}
 function drawBoard(){
-  for(const box of boxes)for(let n=0;n<puzzle.cellCount;n++){
-    const r=Math.floor(n/size),c=n%size,el=cellEls[box*puzzle.cellCount+n];
+  for(const box of puzzle.boxes)for(let n=0;n<puzzle.cellCount;n++){
+    const r=Math.floor(n/puzzle.size),c=n%puzzle.size,el=cellEls[box*puzzle.cellCount+n];
     const [a,d]=crossing(puzzle,game,box,r,c);
     el.replaceChildren();el.className='cell';
     let label='Box '+(box+1)+', row '+(r+1)+', column '+(c+1);
@@ -171,7 +173,7 @@ async function play(action, details = {}) {
   board.setAttribute('aria-busy', 'true');
   try {
     const result = await post('action', {
-      day, size, revision: game.revision, elapsedMs: Math.floor(elapsedNow()), action, ...details
+      day, size: category, revision: game.revision, elapsedMs: Math.floor(elapsedNow()), action, ...details
     });
     acceptSnapshot(result.game);
     notice('');
@@ -251,8 +253,8 @@ document.addEventListener('keydown',e=>{
   if(!delta)return;
   e.preventDefault();
   const width=puzzle.width;
-  const r=Math.floor(box/3)*size+Math.floor(n/size)+delta[0];
-  const c=box%3*size+n%size+delta[1];
+  const r=Math.floor(box/puzzle.gridSide)*puzzle.size+Math.floor(n/puzzle.size)+delta[0];
+  const c=box%puzzle.gridSide*puzzle.size+n%puzzle.size+delta[1];
   selectLine(puzzle.cellFromWorld((r+width)%width,(c+width)%width),{activate:false});
 });
 $('openHelp').addEventListener('click', () => {
@@ -280,7 +282,7 @@ async function openDaily() {
   const loading = $('loading');
   loading.textContent = 'Loading today’s puzzle…';
   try {
-    const result = await post('start', { size });
+    const result = await post('start', { size: category });
     day = result.day;
     const rulesVersion = result.board.rulesVersion ?? 1;
     puzzle = puzzleData({ ...result.board, rulesVersion });
@@ -288,7 +290,7 @@ async function openDaily() {
       $('repeatRule').textContent = 'This earlier puzzle uses the original rules. Use each word at most once per square and once in the same row or column position across all nine squares.';
     }
     acceptSnapshot(result.game);
-    const edition = names[size] + ' #' + puzzleNumber(result.board.bank);
+    const edition = names[category] + ' #' + puzzleNumber(result.board.bank);
     $('edition').textContent = edition;
     document.title = edition + ' · Triple Cross';
     buildBoard();

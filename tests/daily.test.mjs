@@ -17,7 +17,7 @@ test('the Pages origin can make authenticated cross-origin requests to the Worke
 
 test('each size exhausts the library before repeating, including a two-year pack', () => {
   const start = '2026-11-27';
-  for (const [size, count] of [[3, 32], [4, 6], [5, 731]]) {
+  for (const [size, count] of [[2, 750], [3, 32], [4, 6], [5, 731]]) {
     const indices = [];
     for (let i = 0; i <= count; i++) {
       const day = new Date(Date.parse(start) + i * 86400000).toISOString().slice(0, 10);
@@ -70,6 +70,7 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   await db.prepare("INSERT INTO visitors(id) VALUES ('tester')").run();
   await db.prepare("INSERT INTO games(visitor_id,day,size,state) SELECT 'tester',day,size,'{}' FROM daily_puzzles").run();
   await migrate('0004_retire_testing_editions.sql');
+  await migrate('0005_tiny_editions.sql');
   assert.deepEqual((await db.prepare('SELECT day,size,puzzle_id FROM daily_puzzles').all()).results,
     [{ day: '2026-01-02', size: 4, puzzle_id: '4-0' }]);
   assert.deepEqual((await db.prepare('SELECT day,size FROM games').all()).results, [{ day: '2026-01-02', size: 4 }]);
@@ -125,6 +126,28 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   assert.equal(games.filter(round => round.complete).length, 1);
   const counts = await db.prepare('SELECT COUNT(*) AS starts, COUNT(completed_at) AS finishes, COUNT(DISTINCT visitor_id) AS players FROM games').first();
   assert.deepEqual(counts, { starts: 4, finishes: 1, players: 2 });
+  const [tinyBoard] = JSON.parse(await readFile(new URL('../server/puzzles/puzzles-tiny.json', import.meta.url)));
+  await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('tiny', 3, JSON.stringify(tinyBoard)).run();
+  const tiny = await post('start', { size: 2 });
+  assert.equal(tiny.board.gridSide, 2);
+  assert.equal(tiny.board.size, 3);
+  assert.equal(tiny.game.mine.length, 24);
+  assert.deepEqual(tiny.board, (await post('start', { size: 2 }, other)).board);
+  const round = { day: tiny.day, size: 2 };
+  let tinyGame = (await post('action', { ...round, action: 'hint', revision: 0, elapsedMs: 500 })).game;
+  const tinyFixed = new Set(tiny.board.clues.map(([box, role]) => box * 6 + role));
+  tinyFixed.add(tinyGame.hints[0][0]);
+  for (const [box, rows] of tinyBoard.rows.entries()) {
+    for (const [row, word] of rows.entries()) {
+      const slot = box * 6 + row;
+      if (tinyFixed.has(slot) || tinyGame.complete) continue;
+      tinyGame = (await post('action', { ...round, action: 'place', slot, word, revision: tinyGame.revision, elapsedMs: 1000 })).game;
+    }
+  }
+  assert(tinyGame.complete);
+  assert.deepEqual((await post('start', { size: 2 })).game, tinyGame);
+  assert.deepEqual((await start()).game, game);
+  assert((await post('visit', visit)).games.some(g => g.size === 2 && g.complete));
   // Catalog growth must never change a puzzle people have already started.
   await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('extra', 3, JSON.stringify(raw)).run();
   assert.deepEqual(await assignedPuzzle(db, a.day, 3, '2026-11-27'), raw);

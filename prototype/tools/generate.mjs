@@ -1,11 +1,14 @@
 import fs from 'node:fs';
-import {enumerate, solve, clash, range, entries, boxes, distinctWords} from './solver.mjs';
-const size=Number(process.argv[2]??3);
+import {enumerate, solve, clash, range, entries, distinctWords} from './solver.mjs';
+const tiny=process.argv[2]==='tiny';
+const gridSide=tiny?2:3;
+const boxes=range(gridSide*gridSide);
+const size=tiny?3:Number(process.argv[2]??3);
 if(![3,4,5].includes(size))throw Error('Expected a word length of 3, 4 or 5.');
 const library=process.argv.includes('--library');
 const bankKey=library?(await import('../../public/model.mjs')).puzzleNumber:bank=>bank.join(',');
 const roles=range(size*2), count=library?750:size===3?32:6;
-const file=size===3?'puzzles.json':'puzzles-'+size+'.json';
+const file=tiny?'puzzles-tiny.json':size===3?'puzzles.json':'puzzles-'+size+'.json';
 const sample=new URL('../dist/'+file,import.meta.url);
 const directory=new URL(library?'../../server/puzzles/':'../dist/',import.meta.url);
 const list=size===3?'./words.txt':'./long-words.txt';
@@ -40,7 +43,7 @@ for(const square of squares)for(const s of roles){
   index.get(word).push(square);
 }
 function makeBoard(){
-  const chosen=Array(9), filled=[];
+  const chosen=Array(boxes.length), filled=[];
   for(const box of shuffled(boxes)){
     const anchor=filled.length ? chosen[pick(filled)] : null;
     const role=pick(roles);
@@ -49,7 +52,7 @@ function makeBoard(){
       ? byRole[random()<0.5?role:(role+size)%roles.length].get(anchor[role])
       : squares;
     const candidate=pool && pick(pool);
-    if(!candidate || filled.some(b=>chosen[b]===candidate || clash(candidate,box,chosen[b],b)))return null;
+    if(!candidate || filled.some(b=>chosen[b]===candidate || clash(candidate,box,chosen[b],b,gridSide)))return null;
     chosen[box]=candidate;
     filled.push(box);
   }
@@ -63,7 +66,7 @@ function startingClues(chosen,bank){
   // alternative to the intended solution. Only the bank is used by the solver.
   let clues=boxes.map(b=>slots.find(([box])=>b===box));
   while(true){
-    const solutions=solve(all,clues);
+    const solutions=solve(all,clues,gridSide);
     if(!solutions.length)throw Error('Generated solution violates the board rules');
     if(solutions.length===1)break;
     const witness=solutions.find(board=>slots.some(([b,s,w])=>board[b][s]!==w));
@@ -71,12 +74,12 @@ function startingClues(chosen,bank){
   }
   for(const clue of shuffled(clues)){
     const remaining=clues.filter(c=>c!==clue);
-    if(solve(all,remaining).length===1)clues=remaining;
+    if(solve(all,remaining,gridSide).length===1)clues=remaining;
   }
   return clues.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
 }
 
-const pack=library?JSON.parse(fs.readFileSync(sample,'utf8')):[];
+const pack=library && !tiny?JSON.parse(fs.readFileSync(sample,'utf8')):[];
 const coversEverySquare=clues=>new Set(clues.map(([box])=>box)).size===boxes.length;
 if(pack.some(p=>p.rulesVersion!==2||!coversEverySquare(p.clues)))throw Error('Regenerate the sample packs first');
 const keys=new Set(pack.map(p=>bankKey(p.bank)));
@@ -86,9 +89,9 @@ for(let trial=0;trial<count*2000&&pack.length<count;trial++){
   const {chosen,bank}=board, key=bankKey(bank);
   if(keys.has(key))continue;
   const clues=startingClues(chosen,bank);
-  // Minimizing can remove a square's last clue. Only keep boards that still cover all nine.
+  // Minimizing can remove a square's last clue. Only keep boards that still cover every square.
   if(!coversEverySquare(clues))continue;
-  pack.push({rulesVersion:2,bank,rows:chosen.map(v=>v.slice(0,size)),clues});
+  pack.push({rulesVersion:2,...(tiny?{gridSide}:{}),bank,rows:chosen.map(v=>v.slice(0,size)),clues});
   keys.add(key);
   if(library&&pack.length%100===0)console.log(size+' letters: '+pack.length+'/'+count);
 }

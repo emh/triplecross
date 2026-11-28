@@ -1,39 +1,37 @@
 :root {
-  color-scheme: light;
   font-family: Inter, "Helvetica Neue", Arial, sans-serif;
-  color: #111; background: #fff;
-  --line: #171717; --blue: #dceeff; --yellow: #fff3b0;
+  color: var(--ink); background: var(--paper);
   -webkit-text-size-adjust: 100%;
 }
 * { box-sizing: border-box }
 body, h1, h2, h3, p, figure, dl, dd { margin: 0 }
 a { color: inherit }
-a:focus-visible { outline: 3px solid #215a8a; outline-offset: 4px }
+a:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px }
 .wrap { max-width: 960px; width: calc(100% - 64px); margin-inline: auto }
-.masthead-inner { height: 76px; display: flex; align-items: center; border-bottom: 2px solid var(--line) }
+.masthead-inner { height: 76px; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid var(--grid) }
 .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; font-weight: 780; font-size: 25px; letter-spacing: -.075em }
 .brand img { image-rendering: pixelated }
 .hero { display: flex; align-items: center; justify-content: space-between; gap: 2rem; padding: clamp(32px,5vw,66px) 0 }
 h1 { font-size: clamp(3.4rem,7.5vw,6.4rem); line-height: .91; letter-spacing: -.065em; font-weight: 770 }
 .hero p { max-width: 410px; margin-top: 1.5rem; font-size: clamp(1rem,1.5vw,1.18rem); line-height: 1.55 }
 .example { flex: 0 1 280px; margin-inline: 16px 36px }
-.example-grid { width: 100%; aspect-ratio: 1; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 2px; padding: 2px; background: var(--line) }
+.example-grid { width: 100%; aspect-ratio: 1; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 3px; padding: 3px; background: var(--grid) }
 .mini-square { min-width: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 1px }
-.mini-square b { background: white; display: grid; place-items: center; font-size: clamp(.8rem,1.6vw,1.28rem); line-height: 1 }
-.mini-square .fixed { background: var(--blue) }
-.mini-square .selected { background: var(--yellow) }
+.mini-square b { background: var(--paper); display: grid; place-items: center; font-size: clamp(.8rem,1.6vw,1.28rem); line-height: 1 }
+.mini-square .fixed { background: var(--fixed) }
+.mini-square .selected { background: var(--selection) }
 #daily-title { margin-bottom: 1rem }
 h2 { font-size: clamp(1.6rem,3.2vw,2.2rem); letter-spacing: -.065em; line-height: 1.1 }
-.choices { display: grid; grid-template-columns: repeat(3,1fr); border: 2px solid var(--line) }
+.choices { display: grid; grid-template-columns: repeat(4,1fr); border: 2px solid var(--grid) }
 .choice { padding: clamp(15px,2.4vw,26px); text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 1.45rem }
-.choice + .choice { border-left: 1px solid var(--line) }
+.choice + .choice { border-left: 1px solid var(--grid) }
 .choice h3 { font-size: 1.6rem; letter-spacing: -.06em }
-.choice p { margin: .25rem 0 0; font-size: 1rem; color: #454545 }
-.play-label { display: inline-flex; min-width: 72px; min-height: 36px; justify-content: center; align-items: center; padding: .4rem 1rem; background: #141414; color: white; font-size: .95rem; font-weight: 650 }
-.choice:hover, .choice:focus-visible { background: var(--yellow) }
-.rules { margin: 3.5rem 0; padding-top: 1.7rem; border-top: 2px solid var(--line); scroll-margin-top: 1rem }
+.choice p { margin: .25rem 0 0; font-size: 1rem; color: var(--secondary) }
+.play-label { display: inline-flex; min-width: 72px; min-height: 36px; justify-content: center; align-items: center; padding: .4rem 1rem; background: var(--ink); color: var(--paper); font-size: .95rem; font-weight: 650 }
+.choice:hover, .choice:focus-visible { background: var(--selection) }
+.rules { margin: 3.5rem 0; padding-top: 1.7rem; border-top: 2px solid var(--grid); scroll-margin-top: 1rem }
 .rules h2 { margin-bottom: 1.25rem }
-.rules dl > div { padding: 1rem 0; border-top: 1px solid #d0d0d0 }
+.rules dl > div { padding: 1rem 0; border-top: 1px solid var(--divider) }
 .rules dl > div:first-child { padding-top: 0; border: 0 }
 dt { font-weight: 700; font-size: 1.1rem; letter-spacing: -.025em }
 dd { margin-top: .35rem; font-size: 1rem; line-height: 1.55 }
@@ -45,6 +43,9 @@ dd { margin-top: .35rem; font-size: 1rem; line-height: 1.55 }
   h1 { font-size: clamp(2.75rem,8.5vw,3.7rem) }
   .hero p { font-size: 1rem; margin-top: .8rem; line-height: 1.4 }
   .example { flex: 0 1 40%; margin: 0 }
+  .choices { grid-template-columns: repeat(2,1fr) }
+  .choice:nth-child(3) { border-left: 0 }
+  .choice:nth-child(n+3) { border-top: 1px solid var(--grid) }
   .choice { padding: 12px 9px; gap: .8rem }
   .choice h3 { font-size: 1.24rem }
   .choice p { font-size: .88rem }
@@ -55,5 +56,5 @@ dd { margin-top: .35rem; font-size: 1rem; line-height: 1.55 }
   .hero { display: grid; grid-template-columns: 1fr }
   .example { width: 160px; margin-inline: auto }
   .choices { grid-template-columns: 1fr }
-  .choice + .choice { border: 0; border-top: 1px solid var(--line) }
+  .choice + .choice { border: 0; border-top: 1px solid var(--grid) }
 }

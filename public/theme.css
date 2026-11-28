@@ -1,0 +1,22 @@
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#fff, #17191d);
+  --ink: light-dark(#080808, #f2f2ef);
+  --secondary: light-dark(#454545, #c3c7cd);
+  --muted: light-dark(#707070, #a3a9b1);
+  --soft-line: light-dark(#888, #717883);
+  --divider: light-dark(#d0d0d0, #50545c);
+  --grid: light-dark(#111, #9198a2);
+  --fixed: light-dark(#dceeff, #244968);
+  --selection: light-dark(#fff3b0, #695620);
+  --focus: light-dark(#215a8a, #a1d2ff);
+}
+:root[data-theme="light"] { color-scheme: light }
+:root[data-theme="dark"] { color-scheme: dark }
+#themeToggle {
+  display: grid; place-items: center; min-width: 30px; min-height: 36px;
+  padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer;
+}
+#themeToggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+#themeToggle .sun, #themeToggle[aria-pressed="true"] .moon { display: none }
+#themeToggle[aria-pressed="true"] .sun { display: inline }

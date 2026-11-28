@@ -2,7 +2,9 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#fff"><title>Today’s Puzzle · Triple Cross</title>
 <meta name="robots" content="noindex,follow"><link rel="icon" href="../favicon.png">
-<link rel="stylesheet" href="../game.css"></head>
+<link rel="stylesheet" href="../theme.css">
+  <script src="../theme.js"></script>
+  <link rel="stylesheet" href="../game.css"></head>
 <body><main><div class="top"><header>
 <h1><a class="home-link" href="../" aria-label="Triple Cross home">
   <span class="home-icon" aria-hidden="true">
@@ -13,12 +15,18 @@
   Triple Cross
 </a></h1><div class="controls">
 <button type="button" id="hint" disabled>Hint</button>
+<button type="button" id="themeToggle" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path class="moon" d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/>
+    <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+  </svg>
+</button>
 <button id="openHelp" type="button" aria-label="How to play" aria-haspopup="dialog" aria-controls="howTo" title="How to play"><span aria-hidden="true">?</span></button>
 </div></header>
 <p class="edition" id="edition"></p>
 <div id="loading" role="status">Loading today’s puzzle…</div>
 <noscript>Enable JavaScript to play. <a href="../">Read the rules</a>.</noscript>
-<div class="play"><div id="board" role="group" aria-label="Nine three-by-three word squares" tabindex="0"></div></div>
+<div class="play"><div id="board" role="group" aria-label="Word squares" tabindex="0"></div></div>
 </div><button id="result" type="button" aria-haspopup="dialog" aria-controls="finish" hidden>View results</button>
 <p id="noMatches" hidden>No matching words</p>
 <div id="bank" role="group" aria-label="Reusable word bank">
@@ -33,8 +41,8 @@
 <dialog id="howTo" aria-labelledby="howTitle">
   <div class="help-copy" tabindex="0">
     <h2 id="howTitle" tabindex="-1" autofocus>How to play</h2>
-    <p>Fill all nine squares. Every row and column must spell a word from the list, and crossing letters must match.</p>
-    <p id="repeatRule">Use a word at most once in each square, across each full row, and down each full column. A full row or column spans three squares.</p>
+    <p>Fill every square. Every row and column must spell a word from the list, and crossing letters must match.</p>
+    <p id="repeatRule">Use a word at most once in each square, across each full row, and down each full column. A full row or column runs from one edge of the board to the other.</p>
     <h3>Place a word</h3>
     <p>Tap a cell to select a line. If only one line is filled, the tap selects the open line. Otherwise it keeps your current direction, starting with a row. Tap the same cell again to switch direction, or a third time to deselect.</p>
     <p>Tap a word to place it. Tap the same word again to remove it, or tap a faded word to replace it. The trash button at the end of the list also clears the line.</p>
@@ -42,7 +50,7 @@
     <dl class="help-key">
       <dt><i class="key-yellow" aria-hidden="true"></i>Yellow</dt>
       <dd>Your selected line. The list shows words that match the crossing letters and obey both repeat rules, including any words completed by the crossings.</dd>
-      <dt><i class="key-fixed" aria-hidden="true"></i>Pale blue</dt>
+      <dt><i class="key-fixed" aria-hidden="true"></i>Blue</dt>
       <dd>A fixed clue. Tap <strong>Hint</strong> to add one in a square with the fewest filled words.</dd>
     </dl>
   </div>

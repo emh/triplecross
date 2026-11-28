@@ -1,5 +1,3 @@
-export const boxes = Array.from({length:9}, (_,i) => i);
-
 // Each board has a distinct bank. Its six-digit label survives library reordering.
 export function puzzleNumber(bank) {
   let hash = 2166136261;
@@ -12,6 +10,8 @@ const range = count => Array.from({length:count}, (_,i) => i);
 
 export function puzzleData(raw) {
   const size = raw.size ?? raw.rows[0].length;
+  const gridSide = raw.gridSide ?? 3;
+  const boxes = range(gridSide*gridSide);
   const stride = 2*size;
   const positions = range(size);
   const roles = range(stride);
@@ -23,16 +23,16 @@ export function puzzleData(raw) {
     : Array(given.length).fill(null);
   const names = size===3 ? ['top row','middle row','bottom row','left column','middle column','right column']
     : roles.map(s=>(s<size?'row ':'column ')+(s%size+1));
-  // Different axes occupy disjoint ranges. A full line spans three boxes.
+  // Different axes occupy disjoint ranges. Each full line spans one band of boxes.
   const lines=given.map((_,slot)=>{
     const box=Math.floor(slot/stride), role=slot%stride;
     if(raw.rulesVersion===1)return role;
-    if(role<size)return Math.floor(box/3)*size+role;
-    return 3*size+(box%3)*size+role-size;
+    if(role<size)return Math.floor(box/gridSide)*size+role;
+    return gridSide*size+(box%gridSide)*size+role-size;
   });
   return {
     bank:raw.bank, allowed:new Set(raw.bank), given, answer, size, stride, roles, names, lines,
-    cellCount:size*size, width:3*size,
+    gridSide, boxes, cellCount:size*size, width:gridSide*size,
     boxOf:slot=>Math.floor(slot/stride),
     axisOf:slot=>Number(slot%stride>=size),
     roleAt:(box,r,c,axis)=>box*stride+(axis?size+c:r),
@@ -42,7 +42,7 @@ export function puzzleData(raw) {
       return positions.map(i=>role<size ? role*size+i : i*size+role-size);
     },
     cellFromWorld(r,c){
-      return {box:Math.floor(r/size)*3+Math.floor(c/size),n:r%size*size+c%size};
+      return {box:Math.floor(r/size)*gridSide+Math.floor(c/size),n:r%size*size+c%size};
     }
   };
 }
@@ -119,7 +119,7 @@ export function preferredAxis(p,state,box,n,currentAxis){
 export function addHint(p,state,random=Math.random){
   const placed=placedLines(p,state);
   let fewest=Infinity, tied=[];
-  for(const box of boxes){
+  for(const box of p.boxes){
     const missing=[], incorrect=[];
     for(const role of p.roles){
       const slot=box*p.stride+role;
@@ -145,7 +145,7 @@ export function inspectBoard(p,state,lift=null) {
   const placed=placedLines(p,state,lift);
   const words=placed.map((_,slot)=>effective(p,placed,slot));
   const conflicts=new Set();
-  for(const box of boxes) {
+  for(const box of p.boxes) {
     for(let r=0;r<p.size;r++)for(let c=0;c<p.size;c++){
       const across=p.roleAt(box,r,c,0),down=p.roleAt(box,r,c,1);
       if(placed[across]&&placed[down]&&placed[across][c]!==placed[down][r]){
@@ -160,7 +160,7 @@ export function inspectBoard(p,state,lift=null) {
     }else seen.set(word,slot);
   }
   const byLine=Array.from({length:2*p.width},()=>new Map());
-  for(const box of boxes){
+  for(const box of p.boxes){
     const inBox=new Map();
     for(const role of p.roles){
       const slot=box*p.stride+role,word=words[slot];

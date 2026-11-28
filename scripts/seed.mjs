@@ -1,15 +1,18 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Content IDs keep existing assignments intact when a new pack is appended.
 const statements = [];
 const directory = process.argv[2] || fileURLToPath(new URL('../server/puzzles/', import.meta.url));
-for (const size of [3, 4, 5]) {
-  const file = size === 3 ? 'puzzles.json' : `puzzles-${size}.json`;
-  const boards = JSON.parse(readFileSync(resolve(directory, file)));
+for (const file of ['puzzles-tiny.json', 'puzzles.json', 'puzzles-4.json', 'puzzles-5.json']) {
+  const path = resolve(directory, file);
+  // Older sample directories contain only the three original packs.
+  if (process.argv[2] && file === 'puzzles-tiny.json' && !existsSync(path)) continue;
+  const boards = JSON.parse(readFileSync(path));
   for (const board of boards) {
+    const size = board.rows[0].length;
     const json = JSON.stringify(board);
     const id = createHash('sha256').update(json).digest('hex');
     statements.push(`INSERT INTO puzzles (id,size,board) VALUES ('${id}',${size},'${json.replaceAll("'", "''")}') ON CONFLICT(id) DO NOTHING;`);

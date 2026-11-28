@@ -4,12 +4,17 @@ const library=process.argv.includes('--library');
 const {puzzleData,puzzleNumber,emptyGame,addHint,completed,attempt,remove,inspectBoard,crossing,matchingWords} =
   await import(library?'../../public/model.mjs':'../dist/model.mjs');
 
-const files=['puzzles.json','puzzles-4.json','puzzles-5.json'];
+const packs=[['puzzles.json',3,3],['puzzles-4.json',4,3],['puzzles-5.json',5,3]];
+if(library)packs.push(['puzzles-tiny.json',3,2]);
 const directory=new URL(library?'../../server/puzzles/':'../dist/',import.meta.url);
-const book=files.flatMap((name,index)=>{
+const book=packs.flatMap(([name,size,gridSide])=>{
   const pack=JSON.parse(fs.readFileSync(new URL(name,directory)));
   if(library)assert.equal(pack.length,750,name);
-  for(const board of pack)assert(board.rows.every(rows=>rows.length===3+index),name);
+  for(const board of pack){
+    assert.equal(board.gridSide??3,gridSide,name);
+    assert.equal(board.rows.length,gridSide*gridSide,name);
+    assert(board.rows.every(rows=>rows.length===size),name);
+  }
   return pack;
 });
 const ids=new Set();
@@ -20,7 +25,7 @@ const vocabulary=new Set(['words.txt','long-words.txt'].flatMap(name=>
 function verifyBoard(raw){
   const p=puzzleData(raw),bank=new Set(raw.bank), all=[];
   assert.equal(raw.rulesVersion,2);
-  assert.equal(raw.rows.length,9);
+  const gridSide=Math.sqrt(raw.rows.length);
   assert(raw.bank.every(w=>new RegExp('^[A-Z]{'+p.size+'}$').test(w)));
   assert(raw.bank.every(w=>vocabulary.has(w)));
   assert.equal(raw.bank.length,bank.size);
@@ -29,7 +34,7 @@ function verifyBoard(raw){
   assert(!banks.has(signature),'Duplicate word bank');
   banks.add(signature);
   if(library){
-    const label=p.size+' #'+puzzleNumber(raw.bank);
+    const label=gridSide+'x'+p.size+' #'+puzzleNumber(raw.bank);
     assert(!labels.has(label),'Duplicate puzzle label '+label);
     labels.add(label);
   }
@@ -51,14 +56,14 @@ function verifyBoard(raw){
     const candidates=raw.rows.map((_,b)=>all.filter(square=>clues.every(([i,s,w])=>i!==b||square[s]===w)));
     const order=candidates.map((_,i)=>i).sort((a,b)=>candidates[a].length-candidates[b].length);
     // Derive physical row/column coordinates independently of the game model and solver.
-    const rowWords=Array.from({length:3*p.size},()=>new Set());
-    const colWords=Array.from({length:3*p.size},()=>new Set());
+    const rowWords=Array.from({length:gridSide*p.size},()=>new Set());
+    const colWords=Array.from({length:gridSide*p.size},()=>new Set());
     const chosen=[], answers=[];
     function walk(d) {
-      if(d===9){answers.push(chosen.flat());return;}
+      if(d===raw.rows.length){answers.push(chosen.flat());return;}
       const b=order[d];
-      const lanes=[...rowWords.slice(Math.floor(b/3)*p.size,(Math.floor(b/3)+1)*p.size),
-        ...colWords.slice((b%3)*p.size,(b%3+1)*p.size)];
+      const lanes=[...rowWords.slice(Math.floor(b/gridSide)*p.size,(Math.floor(b/gridSide)+1)*p.size),
+        ...colWords.slice((b%gridSide)*p.size,(b%gridSide+1)*p.size)];
       for(const square of candidates[b]){
         if(square.some((w,s)=>lanes[s].has(w)))continue;
         square.forEach((w,s)=>lanes[s].add(w));chosen[b]=square;walk(d+1);
@@ -74,11 +79,11 @@ function verifyBoard(raw){
   }
   assert.equal(new Set(raw.clues.map(([b,s])=>b*p.stride+s)).size,raw.clues.length);
   for(const [box,slot,word] of raw.clues){
-    assert(Number.isInteger(box)&&box>=0&&box<9);
+    assert(Number.isInteger(box)&&box>=0&&box<raw.rows.length);
     assert(Number.isInteger(slot)&&slot>=0&&slot<p.stride);
     assert.equal(word,p.answer[box*p.stride+slot]);
   }
-  assert.equal(new Set(raw.clues.map(([box])=>box)).size,9,'Every square needs a starting word');
+  assert.equal(new Set(raw.clues.map(([box])=>box)).size,raw.rows.length,'Every square needs a starting word');
   assert.deepEqual(count(raw.clues),[p.answer]);
   for(const clue of raw.clues)assert.equal(count(raw.clues.filter(c=>c!==clue)).length,2);
   const id=raw.rows.flat().join('');
@@ -86,7 +91,7 @@ function verifyBoard(raw){
   for(const axis of [0,p.size]){
     const game=emptyGame(p);
     assert(!completed(p,game));
-    for(let b=0;b<9;b++)for(let i=0;i<p.size;i++){
+    for(let b=0;b<raw.rows.length;b++)for(let i=0;i<p.size;i++){
       const s=b*p.stride+axis+i;
       if(!p.given[s])assert.equal(attempt(p,game,p.answer[s],s),'');
     }
@@ -98,7 +103,7 @@ function verifyBoard(raw){
   assert(!remove(p,game,given));
   assert(attempt(p,game,w,given));
   assert.equal(game.moves,0);
-  const neighbor=s<p.size ? Math.floor(box/3)*3+(box+1)%3 : (box+3)%9;
+  const neighbor=s<p.size ? Math.floor(box/gridSide)*gridSide+(box+1)%gridSide : (box+gridSide)%raw.rows.length;
   const repeat=neighbor*p.stride+s;
   for(const target of [repeat,p.opposite(given)]){
     assert(!matchingWords(p,game,target).includes(w));
@@ -135,10 +140,10 @@ function verifyHints(raw){
   assert.deepEqual(matchingWords(p,game,first),[p.answer[first]]);
   assert(attempt(p,game,p.answer[first],first));
   assert(!remove(p,game,first));
-  for(let box=0;box<9;box++){
+  for(let box=0;box<raw.rows.length;box++){
     const saved=structuredClone(game);
     for(const choice of [0,0.999]){
-      const copy=structuredClone(saved),random=[(box+0.5)/9,choice];
+      const copy=structuredClone(saved),random=[(box+0.5)/raw.rows.length,choice];
       const slot=addHint(p,copy,()=>random.shift());
       const options=p.roles.map(role=>box*p.stride+role).filter(s=>!p.given[s]&&s!==first);
       assert.equal(slot,choice===0?options[0]:options.at(-1));
@@ -161,17 +166,17 @@ function verifyHints(raw){
   assert.equal(p.given[first],null);
   assert(!crossing(p,emptyGame(p),blank,0,0)[0]);
 }
-for(const size of [3,4,5]){
-  const raw=book.find(board=>board.rows[0].length===size);
-  // Exercise hint tie-breaking with one empty square and eight equally filled squares.
+for(const [,size,gridSide] of packs){
+  const raw=book.find(board=>board.rows[0].length===size && board.rows.length===gridSide*gridSide);
+  // Exercise hint tie-breaking with one empty square and equally filled neighbors.
   verifyHints({...raw,clues:raw.rows.slice(1).map((rows,i)=>[i+1,0,rows[0]])});
 }
 for(const puzzle of book){
-  const p=puzzleData(puzzle);
+  const p=puzzleData(puzzle), gridSide=Math.sqrt(puzzle.rows.length);
   for(let r=0;r<p.width;r++)for(let c=0;c<p.width;c++){
     const {box,n}=p.cellFromWorld(r,c);
-    assert.equal(Math.floor(box/3)*p.size+Math.floor(n/p.size),r);
-    assert.equal(box%3*p.size+n%p.size,c);
+    assert.equal(Math.floor(box/gridSide)*p.size+Math.floor(n/p.size),r);
+    assert.equal(box%gridSide*p.size+n%p.size,c);
     for(const axis of [0,1]){
       const slot=p.roleAt(box,r%p.size,c%p.size,axis);
       assert.equal(p.axisOf(slot),axis);

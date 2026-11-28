@@ -1,7 +1,7 @@
 import { addHint, attempt, completed, emptyGame, puzzleData, remove } from '../public/model.mjs';
 import { assignedPuzzle } from './calendar.mjs';
 
-const sizes = [3, 4, 5];
+const sizes = [2, 3, 4, 5];
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 const gameKey = 'visitor_id=? AND day=? AND size=?';
 const json = (value, status = 200) => Response.json(value, { status });
@@ -46,7 +46,7 @@ async function api(request, env, path) {
       .bind(visitor, today).all();
     return json({ day: today, games: results });
   }
-  if (!sizes.includes(data.size)) return json({ error: 'Choose a size from 3 to 5.' }, 400);
+  if (!sizes.includes(data.size)) return json({ error: 'Choose a valid puzzle size.' }, 400);
   const starting = path === '/api/start';
   const day = starting ? today : data.day;
   if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return json({ error: 'Invalid game date.' }, 400);
@@ -57,7 +57,7 @@ async function api(request, env, path) {
     const puzzle = puzzleData(raw);
     await db.prepare('INSERT OR IGNORE INTO games (visitor_id,day,size,state) VALUES (?,?,?,?)')
       .bind(...key, JSON.stringify(emptyGame(puzzle))).run();
-    return json({ day, board: { size: data.size, rulesVersion: raw.rulesVersion, bank: raw.bank, clues: raw.clues }, game: snapshot(await read.first(), puzzle) });
+    return json({ day, board: { size: puzzle.size, ...(raw.gridSide ? { gridSide: raw.gridSide } : {}), rulesVersion: raw.rulesVersion, bank: raw.bank, clues: raw.clues }, game: snapshot(await read.first(), puzzle) });
   }
   const elapsed = data.elapsedMs;
   if (!Number.isSafeInteger(elapsed) || elapsed < 0) return json({ error: 'Invalid elapsed time.' }, 400);
