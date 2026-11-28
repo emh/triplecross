@@ -35,8 +35,12 @@
 </div>
 <div id="loading" role="status">Loading puzzle…</div>
 <noscript>Enable JavaScript to play. <a href="../">Read the rules</a>.</noscript>
+<aside id="coach" aria-label="Tutorial instructions" hidden>
+  <p id="coachText" aria-live="polite" aria-atomic="true"></p>
+</aside>
 <div class="play"><div id="board" role="group" aria-label="Word squares" tabindex="0"></div></div>
-</div><button id="result" type="button" aria-haspopup="dialog" aria-controls="finish" hidden>View results</button>
+</div>
+<button id="result" type="button" aria-haspopup="dialog" aria-controls="finish" hidden>View results</button>
 <p id="noMatches" hidden>No matching words</p>
 <div id="bank" role="group" aria-label="Reusable word bank">
 <div id="bankActions">
@@ -72,7 +76,7 @@
       <li>Words can only appear once in a column down the board.</li>
     </ol>
   </div>
-  <form method="dialog" class="help-footer dialog-footer"><button type="submit">Play</button></form>
+  <form method="dialog" class="help-footer dialog-footer"><a id="tutorialLink" href="?mode=tutorial">Play tutorial</a><button type="submit">Play</button></form>
 </dialog>
 <dialog id="finish" aria-labelledby="finishTitle">
   <div class="finish-copy">
@@ -80,6 +84,7 @@
       <h2 id="finishTitle" tabindex="-1" autofocus>Puzzle complete!</h2>
       <button id="closeFinish" type="button" aria-label="Close results"><span aria-hidden="true">×</span></button>
     </div>
+    <p id="tutorialCongrats" hidden>Congratulations on finishing the Tiny tutorial. Try one of today’s four puzzles next.</p>
     <dl class="finish-stats">
       <div><dt>Time</dt><dd id="finish-time"></dd></div>
       <div><dt>Hints</dt><dd id="finish-hints"></dd></div>

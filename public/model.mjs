@@ -187,3 +187,24 @@ export function remove(p,state,from) {
   state.mine[from]=null;
   return true;
 }
+
+export function applyMove(puzzle, state, data) {
+  const slot = data.slot;
+  const validSlot = Number.isInteger(slot) && slot >= 0 && slot < puzzle.given.length;
+  let error;
+  switch (data.action) {
+    case 'place':
+      error = attempt(puzzle, state, data.word, slot);
+      break;
+    case 'remove':
+      if (!validSlot || !remove(puzzle, state, slot)) error = 'Choose a word you placed.';
+      break;
+    case 'hint':
+      if (slot != null && !validSlot) error = 'Choose a valid line.';
+      else if (slot != null && (puzzle.given[slot] || state.hints.includes(slot))) error = 'This word is fixed.';
+      else if (addHint(puzzle, state, Math.random, slot) === null) error = 'Remove a conflicting word to make room for the hint.';
+      break;
+    default: error = 'Unknown move.';
+  }
+  return error;
+}

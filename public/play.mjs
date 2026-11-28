@@ -1,5 +1,5 @@
 import { newId, post, visit } from './api.mjs';
-import {puzzleData,puzzleNumber,crossing,matchingWords,preferredAxis} from './model.mjs';
+import {applyMove,completed,emptyGame,puzzleData,puzzleNumber,crossing,matchingWords,preferredAxis} from './model.mjs';
 
 const $=id=>document.getElementById(id);
 const board=$('board'), bank=$('bank'), removeWord=$('removeWord'), hint=$('hint');
@@ -7,7 +7,8 @@ const howTo = $('howTo'), finish = $('finish');
 const names = { 2: 'Tiny', 3: 'Small', 4: 'Medium', 5: 'Large' };
 const params = new URLSearchParams(location.search);
 const requested = Number(params.get('size'));
-const category = Object.hasOwn(names, requested) ? requested : 3;
+const tutorial = params.get('mode') === 'tutorial';
+const category = tutorial ? 2 : Object.hasOwn(names, requested) ? requested : 3;
 const practice = params.get('mode') === 'practice';
 for (const [size, name] of Object.entries(names)) {
   const current = Number(size) === category;
@@ -31,6 +32,7 @@ const newPractice = $('newPractice');
 let puzzle, game, won = false, busy = false, noticeTimer;
 let lineFilter = null, clockStart = null;
 let pendingPlacement = null;
+let guide;
 const cellEls=[];
 function buildBoard(){
   board.replaceChildren();cellEls.length=0;
@@ -62,6 +64,11 @@ function updateClock() {
 }
 let lastCheckpoint = 0;
 function checkpoint() {
+  if (guide && game) {
+    const snapshot = { ...game, elapsedMs: Math.floor(elapsedNow()), hints: game.hints.map(s => [s, puzzle.answer[s]]) };
+    history.replaceState({ ...history.state, tutorial: { snapshot, step: guide.step, selection: lineFilter } }, '');
+    return;
+  }
   if (!game || won) return;
   const elapsedMs = Math.floor(elapsedNow());
   if (elapsedMs <= lastCheckpoint) return;
@@ -188,6 +195,7 @@ function render(){
   hint.disabled=won||Boolean(entry?.fixed);
   hint.title=slot===null?'Reveal a random word':'Reveal '+slotDesc(slot);
   $('noMatches').hidden=won||matches?.size!==0;
+  guide?.update(lineFilter, slot, won);
   return matches?.size??puzzle.bank.length;
 }
 async function play(action, details = {}) {
@@ -196,14 +204,29 @@ async function play(action, details = {}) {
   newPractice.disabled = true;
   board.setAttribute('aria-busy', 'true');
   try {
-    const result = await post('action', {
-      ...round, revision: game.revision, elapsedMs: Math.floor(elapsedNow()), action, ...details
-    });
-    acceptSnapshot(result.game);
+    let refreshed = false;
+    if (guide) {
+      if (!guide.accepts(action, details)) {
+        notice('Try the outlined move.');
+        return false;
+      }
+      const error = applyMove(puzzle, game, { action, ...details });
+      if (error) throw new Error(error);
+      won = game.complete = completed(puzzle, game);
+      updateClock();
+      guide.advance();
+      checkpoint();
+    } else {
+      const result = await post('action', {
+        ...round, revision: game.revision, elapsedMs: Math.floor(elapsedNow()), action, ...details
+      });
+      acceptSnapshot(result.game);
+      refreshed = result.refreshed;
+    }
     notice('');
     render();
     if (won) showFinish();
-    else if (result.refreshed) notice('Board updated from your saved game.');
+    else if (refreshed) notice('Board updated from your saved game.');
     else announce(action === 'hint' ? 'Hint added.' : action === 'remove' ? 'Word removed.' : details.word + ' placed.');
     return true;
   } catch (error) {
@@ -307,9 +330,23 @@ async function openPuzzle() {
   const loading = $('loading');
   loading.textContent = practice ? 'Loading practice puzzle…' : 'Loading today’s puzzle…';
   try {
-    const result = await post('start', practice ? { ...round, previousPracticeId: history.state?.previousPracticeId } : round);
-    if (!practice) round.day = result.day;
-    showPuzzle(result);
+    if (tutorial) {
+      const { createGuide, tutorialBoard } = await import('./tutorial.mjs');
+      const saved = history.state?.tutorial;
+      guide = createGuide(saved?.step);
+      document.querySelector('main').dataset.mode = 'tutorial';
+      $('finishTitle').textContent = 'You solved it!';
+      $('tutorialCongrats').hidden = false;
+      $('tutorialLink').hidden = true;
+      showPuzzle({
+        board: tutorialBoard,
+        game: saved?.snapshot ?? { ...emptyGame(puzzleData(tutorialBoard)), complete: false }
+      }, saved?.selection);
+    } else {
+      const result = await post('start', practice ? { ...round, previousPracticeId: history.state?.previousPracticeId } : round);
+      if (!practice) round.day = result.day;
+      showPuzzle(result);
+    }
     loading.hidden = true;
   } catch {
     loading.textContent = 'The puzzle could not be loaded. ';
@@ -320,14 +357,14 @@ async function openPuzzle() {
     loading.append(retry);
   }
 }
-function showPuzzle(result) {
+function showPuzzle(result, selection = null) {
   const rulesVersion = result.board.rulesVersion ?? 1;
   puzzle = puzzleData({ ...result.board, rulesVersion });
   game = null;
-  lineFilter = null;
+  lineFilter = selection;
   lastCheckpoint = 0;
   acceptSnapshot(result.game);
-  const edition = (practice ? 'Practice #' : '#') + puzzleNumber(result.board.bank);
+  const edition = tutorial ? 'Tutorial' : (practice ? 'Practice #' : '#') + puzzleNumber(result.board.bank);
   $('edition').textContent = edition;
   newPractice.hidden = !practice;
   document.title = names[round.size] + ' ' + edition + ' · Triple Cross';

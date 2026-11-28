@@ -1,4 +1,4 @@
-import { addHint, attempt, completed, emptyGame, puzzleData, remove } from '../public/model.mjs';
+import { applyMove, completed, emptyGame, puzzleData } from '../public/model.mjs';
 import { assignedPuzzle } from './calendar.mjs';
 
 const sizes = [2, 3, 4, 5];
@@ -111,23 +111,7 @@ async function api(request, env, path) {
   const current = () => json({ game: snapshot(row, puzzle), refreshed: true });
   if (row.completed_at || row.revision !== data.revision) return current();
   const state = JSON.parse(row.state);
-  const slot = data.slot;
-  const validSlot = Number.isInteger(slot) && slot >= 0 && slot < puzzle.given.length;
-  let error;
-  switch (data.action) {
-    case 'place':
-      error = attempt(puzzle, state, data.word, slot);
-      break;
-    case 'remove':
-      if (!validSlot || !remove(puzzle, state, slot)) error = 'Choose a word you placed.';
-      break;
-    case 'hint':
-      if (slot != null && !validSlot) error = 'Choose a valid line.';
-      else if (slot != null && (puzzle.given[slot] || state.hints.includes(slot))) error = 'This word is fixed.';
-      else if (addHint(puzzle, state, Math.random, slot) === null) error = 'Remove a conflicting word to make room for the hint.';
-      break;
-    default: error = 'Unknown move.';
-  }
+  const error = applyMove(puzzle, state, data);
   if (error) return json({ error }, 422);
   const won = completed(puzzle, state);
   const update = await db.prepare(`UPDATE ${table} SET state=?, moves=?, hints=?, elapsed_ms=MAX(elapsed_ms,?),

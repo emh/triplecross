@@ -40,15 +40,17 @@ h2 { font-size: clamp(1.6rem,3.2vw,2.2rem); letter-spacing: -.065em; line-height
 .preview-square i { background: var(--paper) }
 .preview-square .fixed { background: var(--fixed) }
 .size-preview:empty { background: transparent }
-.play-label, .practice-link { text-decoration: none; display: inline-flex; min-width: 72px; min-height: 36px; justify-content: center; align-items: center; padding: .4rem 1rem; background: var(--ink); color: var(--paper); font-size: .95rem; font-weight: 650 }
+.play-label, .puzzle-actions a { text-decoration: none; display: inline-flex; min-width: 72px; min-height: 36px; justify-content: center; align-items: center; padding: .4rem 1rem; background: var(--ink); color: var(--paper); font-size: .95rem; font-weight: 650 }
 .play-label::after { content: ""; position: absolute; inset: 0 }
-.practice-link { display: flex; width: fit-content; margin: 1rem auto 0; background: var(--paper); color: var(--ink); border: 1px solid currentColor }
-.choice:has(.play-label:hover), .choice:has(.play-label:focus-visible), .practice-link:hover { background: var(--selection) }
+.puzzle-actions { display: flex; justify-content: center; gap: .5rem; margin-top: 5.2rem }
+.puzzle-actions a { background: var(--paper); color: var(--ink); border: 1px solid currentColor }
+.choice:has(.play-label:hover), .choice:has(.play-label:focus-visible), .puzzle-actions a:hover { background: var(--selection) }
 .instructions { display: grid; grid-template-columns: minmax(0,1fr) 1px minmax(0,1fr); column-gap: clamp(1rem,2.5vw,2rem) }
 .instructions::before { content: ""; grid-area: 1 / 2; background: var(--divider); margin-block: 5.2rem 3.5rem }
 .rules { margin: 3.5rem 0; padding-top: 1.7rem; scroll-margin-top: 1rem }
 .rules h2 { margin-bottom: 1.25rem }
 .rules p { max-width: 68ch; line-height: 1.55 }
+.tutorial-link { display: inline-block; margin-top: .8rem; font-weight: 650; text-underline-offset: .2em }
 .rules ol { margin: .5rem 0 0; padding-inline-start: 1.5rem; line-height: 1.55 }
 .rules p svg { width: 1.15em; height: 1.15em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 @media (max-width: 650px) {
@@ -60,6 +62,7 @@ h2 { font-size: clamp(1.6rem,3.2vw,2.2rem); letter-spacing: -.065em; line-height
   .hero p { font-size: 1rem; margin-top: .8rem; line-height: 1.4 }
   .example { flex: 0 1 40%; margin: 0 }
   .choices { grid-template-columns: repeat(2,1fr) }
+  .puzzle-actions { margin-top: 3.7rem }
   .instructions { display: block }
   .instructions::before { display: none }
   .choice:nth-child(3) { border-left: 0 }
