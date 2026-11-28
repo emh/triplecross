@@ -262,7 +262,11 @@ async function openDaily() {
   try {
     const result = await post('start', { size });
     day = result.day;
-    puzzle = puzzleData(result.board);
+    const rulesVersion = result.board.rulesVersion ?? 1;
+    puzzle = puzzleData({ ...result.board, rulesVersion });
+    if (rulesVersion === 1) {
+      $('repeatRule').textContent = 'This earlier puzzle uses the original rules. Use each word at most once per square and once in the same row or column position across all nine squares.';
+    }
     acceptSnapshot(result.game);
     const edition = names[size] + ' #' + puzzleNumber(result.board.bank);
     $('edition').textContent = edition;

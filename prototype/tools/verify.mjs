@@ -19,6 +19,7 @@ const vocabulary=new Set(['words.txt','long-words.txt'].flatMap(name=>
   fs.readFileSync(new URL(name,import.meta.url),'utf8').trim().split(/\s+/)));
 function verifyBoard(raw){
   const p=puzzleData(raw),bank=new Set(raw.bank), all=[];
+  assert.equal(raw.rulesVersion,2);
   assert.equal(raw.rows.length,9);
   assert(raw.bank.every(w=>new RegExp('^[A-Z]{'+p.size+'}$').test(w)));
   assert(raw.bank.every(w=>vocabulary.has(w)));
@@ -49,14 +50,19 @@ function verifyBoard(raw){
   function count(clues) {
     const candidates=raw.rows.map((_,b)=>all.filter(square=>clues.every(([i,s,w])=>i!==b||square[s]===w)));
     const order=candidates.map((_,i)=>i).sort((a,b)=>candidates[a].length-candidates[b].length);
-    const used=Array.from({length:p.stride},()=>new Set()), chosen=[], answers=[];
+    // Derive physical row/column coordinates independently of the game model and solver.
+    const rowWords=Array.from({length:3*p.size},()=>new Set());
+    const colWords=Array.from({length:3*p.size},()=>new Set());
+    const chosen=[], answers=[];
     function walk(d) {
       if(d===9){answers.push(chosen.flat());return;}
       const b=order[d];
+      const lanes=[...rowWords.slice(Math.floor(b/3)*p.size,(Math.floor(b/3)+1)*p.size),
+        ...colWords.slice((b%3)*p.size,(b%3+1)*p.size)];
       for(const square of candidates[b]){
-        if(square.some((w,s)=>used[s].has(w)))continue;
-        square.forEach((w,s)=>used[s].add(w));chosen[b]=square;walk(d+1);
-        square.forEach((w,s)=>used[s].delete(w));
+        if(square.some((w,s)=>lanes[s].has(w)))continue;
+        square.forEach((w,s)=>lanes[s].add(w));chosen[b]=square;walk(d+1);
+        square.forEach((w,s)=>lanes[s].delete(w));
         if(answers.length===2)return;
       }
     }
@@ -66,8 +72,7 @@ function verifyBoard(raw){
     const lines=p.answer.slice(b*p.stride,(b+1)*p.stride);
     assert.equal(new Set(lines).size,2*p.size,'Repeated word in sub-grid '+(b+1));
   }
-  assert.equal(raw.clues.length,8);
-  assert.equal(new Set(raw.clues.map(c=>c[0])).size,8);
+  assert.equal(new Set(raw.clues.map(([b,s])=>b*p.stride+s)).size,raw.clues.length);
   for(const [box,slot,word] of raw.clues){
     assert(Number.isInteger(box)&&box>=0&&box<9);
     assert(Number.isInteger(slot)&&slot>=0&&slot<p.stride);
@@ -92,18 +97,22 @@ function verifyBoard(raw){
   assert(!remove(p,game,given));
   assert(attempt(p,game,w,given));
   assert.equal(game.moves,0);
-  const blank=raw.rows.findIndex((_,i)=>!raw.clues.some(c=>c[0]===i));
-  const repeat=blank*p.stride+s;
+  const neighbor=s<p.size ? Math.floor(box/3)*3+(box+1)%3 : (box+3)%9;
+  const repeat=neighbor*p.stride+s;
   for(const target of [repeat,p.opposite(given)]){
     assert(!matchingWords(p,game,target).includes(w));
     assert(attempt(p,game,w,target));
     assert.equal(game.moves,0);
     assert.equal(game.mine[target],null);
   }
+  const editable=p.given.findIndex((w,slot)=>!w && slot%p.stride<p.size);
+  assert(editable>=0);
+  const targetBox=p.boxOf(editable);
   // Compare the picker to independent whole-board validation before each row,
   // including the last row, which completes every column of the box.
   for(let row=0;row<p.size;row++){
-    const target=blank*p.stride+row;
+    const target=targetBox*p.stride+row;
+    if(p.given[target])continue;
     const expected=raw.bank.filter(word=>{
       const mine=[...game.mine];mine[target]=word;
       return !inspectBoard(p,{...game,mine}).conflicts.size;
@@ -111,7 +120,7 @@ function verifyBoard(raw){
     assert.deepEqual(matchingWords(p,game,target),expected);
     assert.equal(attempt(p,game,p.answer[target],target),'');
   }
-  assert(remove(p,game,blank*p.stride));
+  assert(remove(p,game,editable));
 
 }
 for(const puzzle of book)verifyBoard(puzzle);
@@ -151,7 +160,11 @@ function verifyHints(raw){
   assert.equal(p.given[first],null);
   assert(!crossing(p,emptyGame(p),blank,0,0)[0]);
 }
-for(const size of [3,4,5])verifyHints(book.find(raw=>raw.rows[0].length===size));
+for(const size of [3,4,5]){
+  const raw=book.find(board=>board.rows[0].length===size);
+  // Exercise hint tie-breaking with one empty square and eight equally filled squares.
+  verifyHints({...raw,clues:raw.rows.slice(1).map((rows,i)=>[i+1,0,rows[0]])});
+}
 for(const puzzle of book){
   const p=puzzleData(puzzle);
   for(let r=0;r<p.width;r++)for(let c=0;c<p.width;c++){

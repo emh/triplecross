@@ -49,7 +49,16 @@ export function enumerate(bank, perFirstWord=Infinity) {
   }
   return result;
 }
-export function clash(a,b) { return a.some((w,s)=>w===b[s]); }
+export function clash(a,boxA,b,boxB) {
+  const size=a.length/2;
+  if(Math.floor(boxA/3)===Math.floor(boxB/3)){
+    for(let i=0;i<size;i++)if(a[i]===b[i])return true;
+  }
+  if(boxA%3===boxB%3){
+    for(let i=size;i<2*size;i++)if(a[i]===b[i])return true;
+  }
+  return false;
+}
 export function solve(candidates, clues, limit=2) {
   const choices=boxes.map(b=>candidates.filter(v=>clues.every(([i,s,w])=>i!==b || v[s]===w)));
   const result=[], board=Array(9);
@@ -59,7 +68,7 @@ export function solve(candidates, clues, limit=2) {
     const other=open.filter(i=>i!==b);
     for(const v of domains[b]){
       const next=[...domains];
-      for(const i of other)next[i]=domains[i].filter(u=>!clash(v,u));
+      for(const i of other)next[i]=domains[i].filter(u=>!clash(v,b,u,i));
       if(other.some(i=>!next[i].length))continue;
       board[b]=v;visit(other,next);
       if(result.length>=limit)return;

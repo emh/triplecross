@@ -24,11 +24,11 @@ export async function assignedPuzzle(db, day, size, startDay) {
   ).bind(day, size);
   let board = await lookup.first('board');
   if (!board) {
-    const count = await db.prepare('SELECT COUNT(*) AS n FROM puzzles WHERE size=?').bind(size).first('n');
+    const count = await db.prepare("SELECT COUNT(*) AS n FROM puzzles WHERE size=? AND json_extract(board, '$.rulesVersion')=2").bind(size).first('n');
     const index = dailyIndex(day, size, count, startDay);
     await db.prepare(`INSERT OR IGNORE INTO daily_puzzles (day,size,puzzle_id)
-      SELECT ?,size,id FROM puzzles WHERE size=? ORDER BY id LIMIT 1 OFFSET ?`).bind(day, size, index).run();
+      SELECT ?,size,id FROM puzzles WHERE size=? AND json_extract(board, '$.rulesVersion')=2 ORDER BY id LIMIT 1 OFFSET ?`).bind(day, size, index).run();
     board = await lookup.first('board');
   }
-  return JSON.parse(board);
+  return { rulesVersion: 1, ...JSON.parse(board) };
 }

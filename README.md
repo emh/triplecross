@@ -1,6 +1,6 @@
 # Triple Cross
 
-Three daily word-square puzzles share one calendar. Small uses three-letter words, medium uses four, and large uses five. Each board has nine squares. Every row and column must be a bank word, crossings must agree, and words must be unique both within a square and within the same row or column position across squares.
+Three daily word-square puzzles share one calendar. Small uses three-letter words, medium uses four, and large uses five. Each board has nine squares. Every row and column must be a bank word, crossings must agree, and words must be unique both within a square and along each full horizontal row or vertical column of three squares.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm ci
 npm start
 ```
 
-Open the localhost address printed by Wrangler. On the first run, confirm the local database migration if prompted. Startup seeds local D1 with 750 boards per size. The library includes the original samples with their existing IDs, so the import preserves saved games and daily assignments. Development and tests work without Cloudflare credentials.
+Open the localhost address printed by Wrangler. On the first run, confirm the local database migration if prompted. Startup seeds local D1 with 750 boards per size. Each previously assigned edition keeps its original board and rules, including saved games. New assignments draw only from the full-row/full-column library. Development and tests work without Cloudflare credentials.
 
 `npm test` exercises the daily calendar, real Worker/D1 requests, concurrent starts and hints, completed games, analytics, and the full library verifier. `npm run stats` prints local visits and game results by UTC day.
 
@@ -21,13 +21,13 @@ Open the localhost address printed by Wrangler. On the first run, confirm the lo
 - `server/worker.mjs` handles visits, starts, moves, hints, and time checkpoints. It shares placement rules with the browser in `public/model.mjs`. Wrangler serves the frontend on the same origin during local development.
 - `server/migrations/` defines the D1 puzzle library, daily assignments, visitors, visits, and games. The browser receives the selected board’s clues and bank. The Worker keeps the solution, issues hints, and validates completion.
 - `server/puzzles/` holds the three verified daily puzzle packs.
-- `prototype/` contains the original game, puzzle generator, sample packs, and verifier.
+- `prototype/` contains the standalone prototype, puzzle generator, sample packs, and verifier.
 
 ## Daily selection and progress
 
-Each pack contains 750 distinct word banks. Each puzzle stores the bank, eight starting clues, and the nine solved squares. One square starts empty. The other eight each have one fixed word. With all clues in place, the rules admit exactly one solution. Removing any one clue allows at least two.
+Each pack contains 750 distinct word banks. Each puzzle stores its rules version, bank, starting clues, and nine solved squares. The clue count varies by board. With all clues in place, the rules admit exactly one solution. Removing any one clue allows at least two.
 
-Run `npm run puzzles:verify` to recheck the committed library. The verifier enumerates every legal square from each bank and searches the possible nine-square boards independently of the generator. To recreate all three packs from the original samples and bundled vocabularies, run `npm run puzzles:generate`. The generator uses a fixed seed.
+Run `npm run puzzles:verify` to recheck the committed library. The verifier enumerates every legal square from each bank and searches the possible nine-square boards independently of the generator. To recreate all three packs from the checked-in samples and bundled vocabularies, run `npm run puzzles:generate`. The generator uses a fixed seed.
 
 The Worker uses its UTC date. Each size has an independently seeded shuffle of the library, ordered by stable puzzle ID. The number of days since `CALENDAR_START` picks an entry from that shuffle. With an unchanged library, every puzzle of a size appears once per cycle. The first request pins the assignment for that date and size in D1, so importing more puzzles preserves boards already assigned.
 

@@ -11,8 +11,15 @@ export function puzzleData(raw) {
   const answer = raw.rows.flatMap(rows => [...rows,...positions.map(c=>rows.map(w=>w[c]).join(''))]);
   const names = size===3 ? ['top row','middle row','bottom row','left column','middle column','right column']
     : roles.map(s=>(s<size?'row ':'column ')+(s%size+1));
+  // Different axes occupy disjoint ranges. A full line spans three boxes.
+  const lines=given.map((_,slot)=>{
+    const box=Math.floor(slot/stride), role=slot%stride;
+    if(raw.rulesVersion===1)return role;
+    if(role<size)return Math.floor(box/3)*size+role;
+    return 3*size+(box%3)*size+role-size;
+  });
   return {
-    bank:raw.bank, allowed:new Set(raw.bank), given, answer, size, stride, roles, names,
+    bank:raw.bank, allowed:new Set(raw.bank), given, answer, size, stride, roles, names, lines,
     cellCount:size*size, width:3*size,
     boxOf:slot=>Math.floor(slot/stride),
     axisOf:slot=>Number(slot%stride>=size),
@@ -66,7 +73,7 @@ function placementCheck(p,state,slot){
       if(!p.allowed.has(entry))return false;
       for(let other=0;other<after.length;other++){
         if(other!==s && after[other]===entry &&
-          (p.boxOf(other)===p.boxOf(s)||other%p.stride===s%p.stride))return false;
+          (p.boxOf(other)===p.boxOf(s)||p.lines[other]===p.lines[s]))return false;
       }
     }
     return true;
@@ -132,7 +139,7 @@ export function inspectBoard(p,state,lift=null) {
       conflicts.add(seen.get(word));conflicts.add(slot);
     }else seen.set(word,slot);
   }
-  const byRole=p.roles.map(()=>new Map());
+  const byLine=Array.from({length:2*p.width},()=>new Map());
   for(const box of boxes){
     const inBox=new Map();
     for(const role of p.roles){
@@ -140,7 +147,7 @@ export function inspectBoard(p,state,lift=null) {
       if(!word)continue;
       if(!p.allowed.has(word))conflicts.add(slot);
       record(inBox,word,slot);
-      record(byRole[role],word,slot);
+      record(byLine[p.lines[slot]],word,slot);
     }
   }
   return {conflicts,complete:!conflicts.size&&words.every(Boolean)};

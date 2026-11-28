@@ -57,7 +57,7 @@ async function api(request, env, path) {
     const puzzle = puzzleData(raw);
     await db.prepare('INSERT OR IGNORE INTO games (visitor_id,day,size,state) VALUES (?,?,?,?)')
       .bind(...key, JSON.stringify(emptyGame(puzzle))).run();
-    return json({ day, board: { size: data.size, bank: raw.bank, clues: raw.clues }, game: snapshot(await read.first(), puzzle) });
+    return json({ day, board: { size: data.size, rulesVersion: raw.rulesVersion, bank: raw.bank, clues: raw.clues }, game: snapshot(await read.first(), puzzle) });
   }
   const elapsed = data.elapsedMs;
   if (!Number.isSafeInteger(elapsed) || elapsed < 0) return json({ error: 'Invalid elapsed time.' }, 400);

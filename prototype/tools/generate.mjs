@@ -3,6 +3,7 @@ import {enumerate, solve, clash, range, entries, boxes, distinctWords} from './s
 const size=Number(process.argv[2]??3);
 if(![3,4,5].includes(size))throw Error('Expected a word length of 3, 4 or 5.');
 const library=process.argv.includes('--library');
+const bankKey=library?(await import('../../public/model.mjs')).puzzleNumber:bank=>bank.join(',');
 const roles=range(size*2), count=library?750:size===3?32:6;
 const file=size===3?'puzzles.json':'puzzles-'+size+'.json';
 const sample=new URL('../dist/'+file,import.meta.url);
@@ -38,70 +39,59 @@ for(const square of squares)for(const s of roles){
   if(!index.has(word))index.set(word,[]);
   index.get(word).push(square);
 }
-function fits(candidate,chosen){
-  return chosen.every(v=>!clash(v,candidate) && !v.slice(size).every((w,i)=>w===candidate[i]));
-}
-// A shared word in opposite slots prevents one square from freely transposing.
-function linkedSquare(square,chosen){
-  for(const s of shuffled(roles)){
-    const opposite=(s+size)%roles.length;
-    const pool=byRole[opposite].get(square[s])??[];
-    for(const candidate of shuffled(pool)){
-      if(fits(candidate,chosen))return candidate;
-    }
-  }
-  return null;
-}
 function makeBoard(){
-  const chosen=[];
-  for(let pair=0;pair<4;pair++){
-    const first=pick(squares);
-    if(!fits(first,chosen))return null;
-    chosen.push(first);
-    const second=linkedSquare(first,chosen);
-    if(!second)return null;
-    chosen.push(second);
+  const chosen=Array(9), filled=[];
+  for(const box of shuffled(boxes)){
+    const anchor=filled.length ? chosen[pick(filled)] : null;
+    const role=pick(roles);
+    // Include reusable words in the bank, sometimes in the very same local slot.
+    const pool=anchor && random()<0.75
+      ? byRole[random()<0.5?role:(role+size)%roles.length].get(anchor[role])
+      : squares;
+    const candidate=pool && pick(pool);
+    if(!candidate || filled.some(b=>chosen[b]===candidate || clash(candidate,box,chosen[b],b)))return null;
+    chosen[box]=candidate;
+    filled.push(box);
   }
-  for(const anchor of shuffled(chosen)){
-    const last=linkedSquare(anchor,chosen);
-    if(!last)continue;
-    chosen.push(last);
-    return {chosen:shuffled(chosen),bank:[...new Set(chosen.flat())].sort()};
-  }
-  return null;
+  return {chosen,bank:[...new Set(chosen.flat())].sort()};
 }
-// Retain sample boards and their content IDs in existing databases.
-const pack=library?JSON.parse(fs.readFileSync(sample,'utf8')):[];
-const banks=new Set(pack.map(p=>[...p.bank].sort().join(',')));
-for(let trial=0;trial<(library?count*1000:12000)&&pack.length<count;trial++){
-  const board=makeBoard();if(!board)continue;
-  const {chosen,bank}=board, signature=bank.join(',');
-  if(banks.has(signature))continue;
+
+function startingClues(chosen,bank){
   const all=enumerate(bank);
-  for(const blank of shuffled(boxes)){
-    const others=boxes.filter(i=>i!==blank);
-    // Even if all other boxes were solved, this blank must be determined.
-    if(all.filter(v=>others.every(b=>!clash(v,chosen[b]))).length!==1)continue;
-    const ranks=chosen.map(v=>shuffled(roles).map(s=>({s,n:all.filter(q=>q[s]===v[s]).length})).sort((a,b)=>a.n-b.n));
-    for(let t=0;t<12;t++){
-      const clues=others.map(b=>{
-        const s=t===0?ranks[b][0].s:ranks[b][Math.floor(random()**2.5*roles.length)].s;
-        return [b,s,chosen[b][s]];
-      });
-      const across=clues.filter(([,slot])=>slot<size).length;
-      if(across<2 || across>6 || new Set(clues.map(([,slot])=>slot)).size<4)continue;
-      if(solve(all,clues).length!==1)continue;
-      pack.push({bank, rows:chosen.map(v=>v.slice(0,size)), clues});
-      banks.add(signature);
-      if(library&&pack.length%100===0)console.log(size+' letters: '+pack.length+'/'+count);
-      break;
-    }
-    if(pack.at(-1)?.bank===bank)break;
+  const slots=shuffled(boxes.flatMap(b=>roles.map(s=>[b,s,chosen[b][s]])));
+  // Start with one clue per square. Each additional clue rules out a concrete
+  // alternative to the intended solution. Only the bank is used by the solver.
+  let clues=boxes.map(b=>slots.find(([box])=>b===box));
+  while(true){
+    const solutions=solve(all,clues);
+    if(!solutions.length)throw Error('Generated solution violates the board rules');
+    if(solutions.length===1)break;
+    const witness=solutions.find(board=>slots.some(([b,s,w])=>board[b][s]!==w));
+    clues.push(slots.find(([b,s,w])=>witness[b][s]!==w));
   }
+  for(const clue of shuffled(clues)){
+    const remaining=clues.filter(c=>c!==clue);
+    if(solve(all,remaining).length===1)clues=remaining;
+  }
+  return clues.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+}
+
+const pack=library?JSON.parse(fs.readFileSync(sample,'utf8')):[];
+if(pack.some(p=>p.rulesVersion!==2))throw Error('Regenerate the sample packs first');
+const keys=new Set(pack.map(p=>bankKey(p.bank)));
+for(let trial=0;trial<count*2000&&pack.length<count;trial++){
+  const board=makeBoard();
+  if(!board)continue;
+  const {chosen,bank}=board, key=bankKey(bank);
+  if(keys.has(key))continue;
+  const clues=startingClues(chosen,bank);
+  pack.push({rulesVersion:2,bank,rows:chosen.map(v=>v.slice(0,size)),clues});
+  keys.add(key);
+  if(library&&pack.length%100===0)console.log(size+' letters: '+pack.length+'/'+count);
 }
 if(pack.length!==count)throw Error('Generation budget exhausted after '+pack.length+' verified boards.');
 fs.mkdirSync(directory,{recursive:true});
 const out=new URL(file,directory);
 const content=library?'[\n'+pack.map(p=>JSON.stringify(p)).join(',\n')+'\n]\n':JSON.stringify(pack);
 fs.writeFileSync(out,content);
-console.log(pack.length+' unique puzzles with eight prefilled words each.');
+console.log(pack.length+' uniquely solvable puzzles.');

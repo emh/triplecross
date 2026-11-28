@@ -34,8 +34,10 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   t.after(() => server.close());
   await server.listen();
   const { DB: db } = await server.getWorker().getEnv();
-  const schema = await readFile(new URL('../server/migrations/0001_daily_game.sql', import.meta.url), 'utf8');
-  for (const sql of unstable_splitSqlQuery(schema)) await db.prepare(sql).run();
+  for (const file of ['0001_daily_game.sql', '0002_grid_line_puzzles.sql']) {
+    const schema = await readFile(new URL('../server/migrations/' + file, import.meta.url), 'utf8');
+    for (const sql of unstable_splitSqlQuery(schema)) await db.prepare(sql).run();
+  }
   const token = crypto.randomUUID(), other = crypto.randomUUID();
   const send = (path, data, key = token) => server.fetch('/api/' + path, {
     method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
@@ -53,6 +55,12 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
       await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind(size + '-' + i, size, JSON.stringify(board)).run();
     }
   }
+  // A board pinned by the old Worker retains its original rule even after reseeding.
+  const legacy = JSON.parse(await db.prepare("SELECT board FROM puzzles WHERE id='3-0'").first('board'));
+  delete legacy.rulesVersion;
+  await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('legacy', 3, JSON.stringify(legacy)).run();
+  await db.prepare('INSERT INTO daily_puzzles VALUES (?,?,?)').bind('2026-01-01', 3, 'legacy').run();
+  assert.equal((await assignedPuzzle(db, '2026-01-01', 3, '2026-01-01')).rulesVersion, 1);
   const visit = { id: crypto.randomUUID(), page: 'home', referrer: 'https://example.org/private/search' };
   await Promise.all([post('visit', visit), post('visit', visit)]);
   assert.equal(await db.prepare('SELECT count(*) FROM visits').first('count(*)'), 1);
@@ -63,8 +71,9 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   const [a, b, c] = await Promise.all([start(), start(), post('start', { size: 3 }, other)]);
   assert.deepEqual(a, b);
   assert.deepEqual(a.board, c.board);
-  assert.deepEqual(Object.keys(a.board).sort(), ['bank', 'clues', 'size']);
-  assert.equal(await db.prepare('SELECT count(*) FROM daily_puzzles').first('count(*)'), 1);
+  assert.deepEqual(Object.keys(a.board).sort(), ['bank', 'clues', 'rulesVersion', 'size']);
+  assert.equal(await db.prepare('SELECT count(*) FROM daily_puzzles WHERE day=?').bind(a.day).first('count(*)'), 1);
+  assert.equal(a.board.rulesVersion, 2);
   const small = { day: a.day, size: 3 };
   const hint = { ...small, action: 'hint', revision: 0, elapsedMs: 700 };
   await Promise.all([post('action', hint), post('action', hint)]);
