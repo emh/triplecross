@@ -37,9 +37,9 @@ Each page load produces one visit. A successful start creates at most one game p
 
 ## Launch
 
-The manual **Deploy Triple Cross** workflow on `main` runs the tests, creates or reuses the `triple-cross` D1 database, applies migrations, imports the verified library, and deploys the Worker. After a cross-origin API check, it publishes `public/` directly to GitHub Pages.
+Every push to `main` starts **Deploy Triple Cross**. The workflow runs the tests, creates or reuses the `triple-cross` D1 database, applies migrations, imports the verified library, and deploys the Worker. After a cross-origin API check, it publishes `public/` directly to GitHub Pages. Verify both jobs succeed and check the live change before considering a push complete.
 
-Set the repository Actions variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_API_TOKEN`. Scope the token to the account serving `emh.workers.dev` with **Workers Scripts · Edit** and **D1 · Edit**. Set the repository’s Pages source to GitHub Actions. Run `gh workflow run pages.yml --ref main` to publish.
+Set the repository Actions variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_API_TOKEN`. Scope the token to the account serving `emh.workers.dev` with **Workers Scripts · Edit** and **D1 · Edit**. Set the repository’s Pages source to GitHub Actions. To redeploy the current commit manually, run `gh workflow run pages.yml --ref main`.
 
 The public frontend lives at `https://emh.io/triplecross/` and the API at `https://triple-cross.emh.workers.dev`. Local development continues to use the same-origin API and local D1 database.
 

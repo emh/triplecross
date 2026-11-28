@@ -1,5 +1,8 @@
 name: Deploy Triple Cross
-on: workflow_dispatch
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 concurrency:
   group: production
   cancel-in-progress: false
