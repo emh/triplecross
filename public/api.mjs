@@ -1,7 +1,6 @@
-// Set this to the API Worker's HTTPS origin before publishing the Pages frontend.
-const workerOrigin = '';
+const workerOrigin = 'https://triple-cross.emh.workers.dev';
 const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-const base = local ? location.origin : workerOrigin || location.origin;
+const base = local ? location.origin : workerOrigin;
 
 const key = 'triple-cross.visitor.v1';
 let credential;

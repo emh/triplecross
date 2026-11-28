@@ -37,17 +37,10 @@ Each page load produces one visit. A successful start creates at most one game p
 
 ## Launch
 
-1. Run `npm run puzzles:verify` and `node scripts/seed.mjs` to prepare the checked-in library for import in `.local/puzzles.sql`.
-2. In the project-root `.env`, set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as shown in `.env.example`. Scope the token to the target account with **Workers Scripts · Edit** and **D1 · Edit** for a workers.dev deployment. The Pages artifact contains only `public/`.
-3. Create the D1 database with `npx wrangler d1 create triple-cross`. Put its ID in `wrangler.jsonc`, set `CALENDAR_START` to the launch date, and set `FRONTEND_ORIGIN` to the exact Pages origin (scheme and hostname). Run the following from the repository root after preparing the launch pack.
+The manual **Deploy Triple Cross** workflow on `main` runs the tests, creates or reuses the `triple-cross` D1 database, applies migrations, imports the verified library, and deploys the Worker. After a cross-origin API check, it publishes `public/` directly to GitHub Pages.
 
-   ```sh
-   npx wrangler d1 migrations apply DB --remote
-   npx wrangler d1 execute DB --remote --file .local/puzzles.sql
-   npx wrangler deploy
-   ```
+Set the repository Actions variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_API_TOKEN`. Scope the token to the account serving `emh.workers.dev` with **Workers Scripts · Edit** and **D1 · Edit**. Set the repository’s Pages source to GitHub Actions. Run `gh workflow run pages.yml --ref main` to publish.
 
-4. Set `workerOrigin` in `public/api.mjs` to the deployed Worker’s HTTPS origin. The homepage’s relative canonical and links work at either a custom domain root or a GitHub project subpath.
-5. Select GitHub Actions as the repository’s Pages source. Run the manual **Publish frontend** workflow to upload `public/` directly. The frontend has no framework, package install, or build step.
+The public frontend lives at `https://emh.io/triplecross/` and the API at `https://triple-cross.emh.workers.dev`. Local development continues to use the same-origin API and local D1 database.
 
 The reporting queries are in `server/stats.sql`. Use the same file with `wrangler d1 execute DB --remote` for production. A future owner dashboard can read this database through a separate D1 binding, as it does for Shooting Blanks.

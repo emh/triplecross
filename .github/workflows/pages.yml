@@ -1,9 +1,42 @@
-name: Publish frontend
+name: Deploy Triple Cross
 on: workflow_dispatch
+concurrency:
+  group: production
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
+  game:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test
+      - name: Deploy game API and puzzle library
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node scripts/production-config.mjs
+          node scripts/seed.mjs
+          npx wrangler d1 migrations apply DB --config .local/production.json --remote
+          npx wrangler d1 execute DB --config .local/production.json --remote --file .local/puzzles.sql
+          npx wrangler deploy --config .local/production.json
+      - name: Check Pages can reach the API
+        run: |
+          curl --fail --silent --show-error --retry 7 --retry-all-errors -X OPTIONS \
+            -H 'Origin: https://emh.io' -D headers.txt -o /dev/null \
+            https://triple-cross.emh.workers.dev/api/start
+          grep -iq '^access-control-allow-origin: https://emh.io' headers.txt
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
   publish:
+    needs: game
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -13,9 +46,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: public
       - uses: actions/deploy-pages@v5
         id: deploy
