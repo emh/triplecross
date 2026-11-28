@@ -50,7 +50,6 @@ h2 { font-size: clamp(1.6rem,3.2vw,2.2rem); letter-spacing: -.065em; line-height
 .rules { margin: 3.5rem 0; padding-top: 1.7rem; scroll-margin-top: 1rem }
 .rules h2 { margin-bottom: 1.25rem }
 .rules p { max-width: 68ch; line-height: 1.55 }
-.tutorial-link { display: inline-block; margin-top: .8rem; font-weight: 650; text-underline-offset: .2em }
 .rules ol { margin: .5rem 0 0; padding-inline-start: 1.5rem; line-height: 1.55 }
 .rules p svg { width: 1.15em; height: 1.15em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 @media (max-width: 650px) {
