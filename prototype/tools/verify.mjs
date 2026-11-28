@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {puzzleData,emptyGame,addHint,completed,attempt,remove,inspectBoard,crossing,matchingWords} from '../dist/model.mjs';
+
+const files=['puzzles.json','puzzles-4.json','puzzles-5.json'];
+const book=files.flatMap(name=>JSON.parse(fs.readFileSync(new URL('../dist/'+name,import.meta.url))));
+const ids=new Set();
+function verifyBoard(raw){
+  const p=puzzleData(raw),bank=new Set(raw.bank), all=[];
+  assert.equal(raw.rows.length,9);
+  assert(raw.bank.every(w=>new RegExp('^[A-Z]{'+p.size+'}$').test(w)));
+  assert(raw.rows.every(rows=>rows.length===p.size));
+  const prefixes=new Set([...bank].flatMap(w=>Array.from(w,(_,i)=>w.slice(0,i+1))));
+  function enumerateRows(rows,columns) {
+    if(rows.length===p.size){
+      const words=[...rows,...columns];
+      if(new Set(words).size===2*p.size)all.push(words);
+      return;
+    }
+    for(const word of bank){
+      const next=columns.map((v,i)=>v+word[i]);
+      if(next.every(c=>prefixes.has(c)))enumerateRows([...rows,word],next);
+    }
+  }
+  enumerateRows([],Array(p.size).fill(''));
+  function count(clues) {
+    const candidates=raw.rows.map((_,b)=>all.filter(square=>clues.every(([i,s,w])=>i!==b||square[s]===w)));
+    const order=candidates.map((_,i)=>i).sort((a,b)=>candidates[a].length-candidates[b].length);
+    const used=Array.from({length:p.stride},()=>new Set()), chosen=[], answers=[];
+    function walk(d) {
+      if(d===9){answers.push(chosen.flat());return;}
+      const b=order[d];
+      for(const square of candidates[b]){
+        if(square.some((w,s)=>used[s].has(w)))continue;
+        square.forEach((w,s)=>used[s].add(w));chosen[b]=square;walk(d+1);
+        square.forEach((w,s)=>used[s].delete(w));
+        if(answers.length===2)return;
+      }
+    }
+    walk(0);return answers;
+  }
+  for(const b of raw.rows.keys()){
+    const lines=p.answer.slice(b*p.stride,(b+1)*p.stride);
+    assert.equal(new Set(lines).size,2*p.size,'Repeated word in sub-grid '+(b+1));
+  }
+  assert.equal(raw.clues.length,8);
+  assert.equal(new Set(raw.clues.map(c=>c[0])).size,8);
+  assert.deepEqual(count(raw.clues),[p.answer]);
+  for(const clue of raw.clues)assert.equal(count(raw.clues.filter(c=>c!==clue)).length,2);
+  const id=raw.rows.flat().join('');
+  assert(!ids.has(id));ids.add(id);
+  for(const axis of [0,p.size]){
+    const game=emptyGame(p);
+    assert(!completed(p,game));
+    for(let b=0;b<9;b++)for(let i=0;i<p.size;i++){
+      const s=b*p.stride+axis+i;
+      if(!p.given[s])assert.equal(attempt(p,game,p.answer[s],s),'');
+    }
+    assert(completed(p,game));
+    assert(game.moves<p.answer.length);
+  }
+  const game=emptyGame(p), [box,s,w]=raw.clues[0], given=p.stride*box+s;
+  assert.equal(game.elapsedMs,0);
+  assert(!remove(p,game,given));
+  assert(attempt(p,game,w,given));
+  assert.equal(game.moves,0);
+  const blank=raw.rows.findIndex((_,i)=>!raw.clues.some(c=>c[0]===i));
+  const repeat=blank*p.stride+s;
+  for(const target of [repeat,p.opposite(given)]){
+    assert(!matchingWords(p,game,target).includes(w));
+    assert(attempt(p,game,w,target));
+    assert.equal(game.moves,0);
+    assert.equal(game.mine[target],null);
+  }
+  // Compare the picker to independent whole-board validation before each row,
+  // including the last row, which completes every column of the box.
+  for(let row=0;row<p.size;row++){
+    const target=blank*p.stride+row;
+    const expected=raw.bank.filter(word=>{
+      const mine=[...game.mine];mine[target]=word;
+      return !inspectBoard(p,{...game,mine}).conflicts.size;
+    });
+    assert.deepEqual(matchingWords(p,game,target),expected);
+    assert.equal(attempt(p,game,p.answer[target],target),'');
+  }
+  assert(remove(p,game,blank*p.stride));
+
+}
+for(const puzzle of book)verifyBoard(puzzle);
+function verifyHints(raw){
+  const p=puzzleData(raw), game=emptyGame(p);
+  const blank=raw.rows.findIndex((_,b)=>!raw.clues.some(([box])=>box===b));
+  const first=addHint(p,game,()=>0);
+  assert.equal(first,blank*p.stride);
+  assert.equal(game.moves,0);
+  assert.equal(crossing(p,game,blank,0,0,first)[0].fixed,true);
+  assert.deepEqual(matchingWords(p,game,first),[p.answer[first]]);
+  assert(attempt(p,game,p.answer[first],first));
+  assert(!remove(p,game,first));
+  for(let box=0;box<9;box++){
+    const saved=structuredClone(game);
+    for(const choice of [0,0.999]){
+      const copy=structuredClone(saved),random=[(box+0.5)/9,choice];
+      const slot=addHint(p,copy,()=>random.shift());
+      const options=p.roles.map(role=>box*p.stride+role).filter(s=>!p.given[s]&&s!==first);
+      assert.equal(slot,choice===0?options[0]:options.at(-1));
+    }
+  }
+  const partial=emptyGame(p);
+  for(let r=0;r<p.size;r++)attempt(p,partial,p.answer[blank*p.stride+r],blank*p.stride+r);
+  while(!completed(p,partial)){
+    const slot=addHint(p,partial,()=>0);
+    assert(slot!==null && p.boxOf(slot)!==blank,'Skip squares already spelled by crossings');
+    assert(partial.hints.length<=p.answer.length-raw.clues.length);
+  }
+  assert.equal(addHint(p,partial),null);
+  assert.equal(partial.moves,p.size);
+  const wrong=raw.bank.find(w=>w!==p.answer[first]);
+  partial.mine[first]=wrong; // A conflicting placement restored from an older game.
+  assert.equal(addHint(p,partial,()=>0),first);
+  assert.equal(partial.mine[first],null);
+  assert(completed(p,partial));
+  assert.equal(p.given[first],null);
+  assert(!crossing(p,emptyGame(p),blank,0,0)[0]);
+}
+for(const size of [3,4,5])verifyHints(book.find(raw=>raw.rows[0].length===size));
+for(const puzzle of book){
+  const p=puzzleData(puzzle);
+  for(let r=0;r<p.width;r++)for(let c=0;c<p.width;c++){
+    const {box,n}=p.cellFromWorld(r,c);
+    assert.equal(Math.floor(box/3)*p.size+Math.floor(n/p.size),r);
+    assert.equal(box%3*p.size+n%p.size,c);
+    for(const axis of [0,1]){
+      const slot=p.roleAt(box,r%p.size,c%p.size,axis);
+      assert.equal(p.axisOf(slot),axis);
+      assert.equal(p.boxOf(slot),box);
+      assert(p.cellsOf(slot).includes(n));
+      assert.equal(p.opposite(p.opposite(slot)),slot);
+    }
+  }
+}
+console.log(book.length+' distinct puzzles: uniqueness, starter clues, placements, conflicts, and balanced fixed hints verified.');
