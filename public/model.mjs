@@ -92,8 +92,8 @@ function placementCheck(p,state,slot){
   };
 }
 export function matchingWords(p,state,slot){
-  const existing=fixedWord(p,state,slot)??state.mine[slot];
-  if(existing)return [existing];
+  const fixed=fixedWord(p,state,slot);
+  if(fixed)return [fixed];
   return p.bank.filter(placementCheck(p,state,slot));
 }
 // All perpendicular placements can complete a line without an explicit drop.
@@ -107,6 +107,14 @@ function effective(p,lines,slot) {
     word+=cross[index];
   }
   return word;
+}
+export function preferredAxis(p,state,box,n,currentAxis){
+  const placed=placedLines(p,state);
+  const row=Math.floor(n/p.size), col=n%p.size;
+  const rowFilled=Boolean(effective(p,placed,p.roleAt(box,row,col,0)));
+  const colFilled=Boolean(effective(p,placed,p.roleAt(box,row,col,1)));
+  if(rowFilled===colFilled)return currentAxis;
+  return rowFilled ? 1 : 0;
 }
 export function addHint(p,state,random=Math.random){
   const placed=placedLines(p,state);

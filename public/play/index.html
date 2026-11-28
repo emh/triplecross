@@ -21,12 +21,13 @@
 <div class="play"><div id="board" role="group" aria-label="Nine three-by-three word squares" tabindex="0"></div></div>
 </div><button id="result" type="button" aria-haspopup="dialog" aria-controls="finish" hidden>View results</button>
 <p id="noMatches" hidden>No matching words</p>
+<div id="bank" role="group" aria-label="Reusable word bank">
 <button type="button" id="removeWord" aria-label="Remove selected word" title="Remove selected word" hidden>
   <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
     <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10.5v6M14 10.5v6"/>
   </svg>
 </button>
-<div id="bank" role="group" aria-label="Reusable word bank"></div>
+</div>
 </main>
 <div id="notice" hidden></div><div id="live" class="sr" role="status" aria-live="polite"></div>
 <dialog id="howTo" aria-labelledby="howTitle">
@@ -35,8 +36,8 @@
     <p>Fill all nine squares. Every row and column must spell a word from the list, and crossing letters must match.</p>
     <p id="repeatRule">Use a word at most once in each square, across each full row, and down each full column. A full row or column spans three squares.</p>
     <h3>Place a word</h3>
-    <p>Tap a cell to select its row. Tap any highlighted cell to switch to the crossing line through that cell. Tapping outside the highlighted line keeps the current direction.</p>
-    <p>Tap a word in the filtered list to fill the selected line. To change a word you placed, select its line and tap the trash button. The matching words will appear again.</p>
+    <p>Tap a cell to select a line. If only one line is filled, the tap selects the open line. Otherwise it keeps your current direction, starting with a row. Tap the same cell again to switch direction, or a third time to deselect.</p>
+    <p>Tap a word to place it. Tap the same word again to remove it, or tap a faded word to replace it. The trash button at the end of the list also clears the line.</p>
     <h3>Read the grid</h3>
     <dl class="help-key">
       <dt><i class="key-yellow" aria-hidden="true"></i>Yellow</dt>

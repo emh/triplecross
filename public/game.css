@@ -33,8 +33,9 @@ main[data-size="5"] #bank{grid-template-columns:repeat(4,minmax(0,1fr))}
 .tile{height:clamp(30px,3.8svh,34px);display:block;border:0;padding:0;min-width:0;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;background:transparent}
 .tile:disabled{color:#666;cursor:default;opacity:1}
 .tile:disabled .strip{border-color:#999}
+.tile[aria-pressed="false"] .strip{color:#707070;border-color:#888}
 .strip{height:100%;width:100%;border:1px solid var(--ink);background:white;display:flex;align-items:center;justify-content:space-evenly;font:620 clamp(15px,2.2svh,18px)/1 Inter,"Helvetica Neue",Arial,sans-serif}
-#removeWord{flex:none;align-self:center;display:grid;place-items:center;width:44px;height:44px;margin:3px 0;padding:0;border:1px solid var(--ink);cursor:pointer;touch-action:manipulation}
+#removeWord{display:grid;place-items:center;height:clamp(30px,3.8svh,34px);padding:0;border:1px solid var(--ink);cursor:pointer;touch-action:manipulation}
 #removeWord svg{width:21px;height:21px}
 #removeWord:active{background:var(--ink);color:white}
 #result{align-self:center;margin:4px 0 18px;border:0;padding:8px 12px;font-size:16px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}

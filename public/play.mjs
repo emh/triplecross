@@ -1,5 +1,5 @@
 import { post, visit } from './api.mjs';
-import {boxes,puzzleData,puzzleNumber,crossing,matchingWords} from './model.mjs';
+import {boxes,puzzleData,puzzleNumber,crossing,matchingWords,preferredAxis} from './model.mjs';
 
 const $=id=>document.getElementById(id);
 const board=$('board'), bank=$('bank'), removeWord=$('removeWord');
@@ -9,6 +9,7 @@ const requested = Number(new URLSearchParams(location.search).get('size'));
 const size = Object.hasOwn(names, requested) ? requested : 3;
 let day, puzzle, game, won = false, busy = false, noticeTimer;
 let lineFilter = null, clockStart = null;
+let pendingPlacement = null;
 const cellEls=[];
 function buildBoard(){
   board.replaceChildren();cellEls.length=0;
@@ -90,14 +91,19 @@ function clearSelection(){
 }
 function selectLine(cell, {activate=true}={}){
   let axis=lineFilter?.axis??0;
-  const slot=puzzle.roleAt(cell.box,Math.floor(cell.n/size),cell.n%size,axis);
-  if(activate && slot===selectedSlot())axis=1-axis;
+  const repeated=activate && lineFilter?.box===cell.box && lineFilter.n===cell.n;
+  if(repeated){
+    if(lineFilter.swapped)return clearSelection();
+    axis=1-axis;
+  }else if(activate){
+    axis=preferredAxis(puzzle,game,cell.box,cell.n,axis);
+  }
   const scrollBefore=lineFilter?.scrollBefore??wordListScroller().scrollTop;
-  lineFilter={...cell,axis,scrollBefore};
+  lineFilter={...cell,axis,swapped:repeated,scrollBefore};
   const count=render();
   wordListScroller().scrollTop=0;
   const entry=selectedWord();
-  const detail=entry ? entry.word+(entry.fixed?', fixed.':', can be removed.') :
+  const detail=entry ? entry.word+(entry.fixed?', fixed.':', can be replaced or removed.') :
     count+' matching '+(count===1?'word.':'words.');
   announce(slotDesc(selectedSlot())+', '+detail);
 }
@@ -128,22 +134,24 @@ function drawBoard(){
   highlightSelection();
 }
 function buildBank(){
-  bank.replaceChildren();
+  bank.replaceChildren(removeWord);
   for(const w of puzzle.bank){
     const el=document.createElement('button');el.type='button';el.dataset.word=w;el.className='tile';el.setAttribute('aria-label',w);
     const strip=span('strip','');for(const l of w)strip.append(span('',l));
-    el.append(strip);bank.append(el);
+    el.append(strip);bank.insertBefore(el,removeWord);
   }
 }
 function render(){
   drawBoard();
   const slot=selectedSlot(), entry=selectedWord();
-  const matches=slot!==null&&!entry ? new Set(matchingWords(puzzle,game,slot)) : null;
-  bank.hidden=won||!!entry;
+  bank.hidden=won||Boolean(entry?.fixed);
+  const matches=slot!==null&&!bank.hidden ? new Set(matchingWords(puzzle,game,slot)) : null;
   if(!bank.hidden){
-    for(const tile of bank.children){
+    for(const tile of bank.querySelectorAll('.tile')){
       tile.hidden=!!matches&&!matches.has(tile.dataset.word);
       tile.disabled=slot===null;
+      if(entry)tile.setAttribute('aria-pressed',String(tile.dataset.word===entry.word));
+      else tile.removeAttribute('aria-pressed');
     }
   }
   removeWord.hidden=won||!entry||entry.fixed;
@@ -190,8 +198,20 @@ bank.addEventListener('click',async e=>{
   const tile=e.target.closest('.tile'), slot=selectedSlot();
   if(won||slot===null||bank.hidden||!tile||tile.hidden||tile.disabled)return;
   const word=tile.dataset.word;
-  const placed = await play('place', { word, slot });
-  if (placed && !won && e.detail === 0) removeWord.focus({preventScroll:true});
+  if(busy){
+    // A quick second tap can arrive before the Worker confirms the first.
+    if(pendingPlacement?.slot===slot && pendingPlacement.word===word)pendingPlacement.clear=true;
+    return;
+  }
+  if(word===game.mine[slot]){
+    await play('remove', { slot });
+    return;
+  }
+  pendingPlacement={slot,word,clear:false};
+  const placed=await play('place', { word, slot });
+  const clear=pendingPlacement.clear;
+  pendingPlacement=null;
+  if(placed && clear && game.mine[slot]===word)await play('remove', { slot });
 });
 async function removeSelectedWord(){
   const slot = selectedSlot();
