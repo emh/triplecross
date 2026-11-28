@@ -78,6 +78,7 @@ function verifyBoard(raw){
     assert(Number.isInteger(slot)&&slot>=0&&slot<p.stride);
     assert.equal(word,p.answer[box*p.stride+slot]);
   }
+  assert.equal(new Set(raw.clues.map(([box])=>box)).size,9,'Every square needs a starting word');
   assert.deepEqual(count(raw.clues),[p.answer]);
   for(const clue of raw.clues)assert.equal(count(raw.clues.filter(c=>c!==clue)).length,2);
   const id=raw.rows.flat().join('');
@@ -180,4 +181,4 @@ for(const puzzle of book){
     }
   }
 }
-console.log(book.length+' distinct word banks verified. Each has exactly one solution and every starting clue is necessary.');
+console.log(book.length+' distinct word banks verified. Every square has a starting word, each board has one solution, and every clue is necessary.');

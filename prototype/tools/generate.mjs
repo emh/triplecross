@@ -77,7 +77,8 @@ function startingClues(chosen,bank){
 }
 
 const pack=library?JSON.parse(fs.readFileSync(sample,'utf8')):[];
-if(pack.some(p=>p.rulesVersion!==2))throw Error('Regenerate the sample packs first');
+const coversEverySquare=clues=>new Set(clues.map(([box])=>box)).size===boxes.length;
+if(pack.some(p=>p.rulesVersion!==2||!coversEverySquare(p.clues)))throw Error('Regenerate the sample packs first');
 const keys=new Set(pack.map(p=>bankKey(p.bank)));
 for(let trial=0;trial<count*2000&&pack.length<count;trial++){
   const board=makeBoard();
@@ -85,6 +86,8 @@ for(let trial=0;trial<count*2000&&pack.length<count;trial++){
   const {chosen,bank}=board, key=bankKey(bank);
   if(keys.has(key))continue;
   const clues=startingClues(chosen,bank);
+  // Minimizing can remove a square's last clue. Only keep boards that still cover all nine.
+  if(!coversEverySquare(clues))continue;
   pack.push({rulesVersion:2,bank,rows:chosen.map(v=>v.slice(0,size)),clues});
   keys.add(key);
   if(library&&pack.length%100===0)console.log(size+' letters: '+pack.length+'/'+count);

@@ -25,7 +25,7 @@ Open the localhost address printed by Wrangler. On the first run, confirm the lo
 
 ## Daily selection and progress
 
-Each pack contains 750 distinct word banks. Each puzzle stores its rules version, bank, starting clues, and nine solved squares. The clue count varies by board. With all clues in place, the rules admit exactly one solution. Removing any one clue allows at least two.
+Each pack contains 750 distinct word banks. Each puzzle stores its rules version, bank, starting clues, and nine solved squares. Every square starts with at least one fixed word. The clue count varies by board. With all clues in place, the rules admit exactly one solution. Removing any one clue allows at least two.
 
 Run `npm run puzzles:verify` to recheck the committed library. The verifier enumerates every legal square from each bank and searches the possible nine-square boards independently of the generator. To recreate all three packs from the checked-in samples and bundled vocabularies, run `npm run puzzles:generate`. The generator uses a fixed seed.
 
