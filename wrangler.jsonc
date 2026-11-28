@@ -1,0 +1,13 @@
+{
+  "name": "triple-cross",
+  "main": "server/worker.mjs",
+  "compatibility_date": "2026-08-01",
+  "vars": { "CALENDAR_START": "2026-11-27", "FRONTEND_ORIGIN": "" },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "triple-cross",
+    // Local development ID. Set the production database ID at launch.
+    "database_id": "00000000-0000-0000-0000-000000000000",
+    "migrations_dir": "server/migrations"
+  }]
+}

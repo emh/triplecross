@@ -1,0 +1,168 @@
+export const boxes = Array.from({length:9}, (_,i) => i);
+const range = count => Array.from({length:count}, (_,i) => i);
+
+export function puzzleData(raw) {
+  const size = raw.size ?? raw.rows[0].length;
+  const stride = 2*size;
+  const positions = range(size);
+  const roles = range(stride);
+  const given = Array(boxes.length*stride).fill(null);
+  for (const [b,s,w] of raw.clues) given[b*stride+s] = w;
+  // The Worker has the solution. The browser learns only the hints it uses.
+  const answer = raw.rows
+    ? raw.rows.flatMap(rows => [...rows,...positions.map(c=>rows.map(w=>w[c]).join(''))])
+    : Array(given.length).fill(null);
+  const names = size===3 ? ['top row','middle row','bottom row','left column','middle column','right column']
+    : roles.map(s=>(s<size?'row ':'column ')+(s%size+1));
+  return {
+    bank:raw.bank, allowed:new Set(raw.bank), given, answer, size, stride, roles, names,
+    cellCount:size*size, width:3*size,
+    boxOf:slot=>Math.floor(slot/stride),
+    axisOf:slot=>Number(slot%stride>=size),
+    roleAt:(box,r,c,axis)=>box*stride+(axis?size+c:r),
+    opposite:slot=>slot-slot%stride+(slot%stride+size)%stride,
+    cellsOf(slot){
+      const role=slot%stride;
+      return positions.map(i=>role<size ? role*size+i : i*size+role-size);
+    },
+    cellFromWorld(r,c){
+      return {box:Math.floor(r/size)*3+Math.floor(c/size),n:r%size*size+c%size};
+    }
+  };
+}
+export const emptyGame = p => ({
+  mine:Array(p.answer.length).fill(null),hints:[],moves:0,elapsedMs:0
+});
+function fixedWord(p,state,slot){
+  return p.given[slot] ?? (state.hints.includes(slot)?p.answer[slot]:null);
+}
+function placedLines(p,state,lift=null){
+  return p.given.map((_,slot)=>fixedWord(p,state,slot)??(slot===lift?null:state.mine[slot]));
+}
+export function crossing(p,state,box,r,c,lift=-1) {
+  return [0,1].map(axis=>{
+    const slot=p.roleAt(box,r,c,axis);
+    const fixed=fixedWord(p,state,slot);
+    const word=fixed ?? (lift===slot?null:state.mine[slot]);
+    return word ? {slot,word,letter:word[axis?r:c],fixed:!!fixed} : null;
+  });
+}
+// Reuse one snapshot while checking every candidate for a selected line.
+function placementCheck(p,state,slot){
+  const placed=placedLines(p,state);
+  const before=placed.map((_,s)=>effective(p,placed,s));
+  const index=slot%p.size, boxStart=p.boxOf(slot)*p.stride;
+  const crossStart=p.opposite(slot)-index;
+  return word=>{
+    for(let i=0;i<p.size;i++){
+      const cross=placed[crossStart+i];
+      if(cross && cross[index]!==word[i])return false;
+    }
+    placed[slot]=word;
+    const after=before.slice();
+    after[slot]=word;
+    for(let i=0;i<p.size;i++)after[crossStart+i]=effective(p,placed,crossStart+i);
+    for(let s=boxStart;s<boxStart+p.stride;s++){
+      if(s!==slot && after[s]===before[s])continue;
+      const entry=after[s];
+      if(!entry)continue;
+      if(!p.allowed.has(entry))return false;
+      for(let other=0;other<after.length;other++){
+        if(other!==s && after[other]===entry &&
+          (p.boxOf(other)===p.boxOf(s)||other%p.stride===s%p.stride))return false;
+      }
+    }
+    return true;
+  };
+}
+export function matchingWords(p,state,slot){
+  const existing=fixedWord(p,state,slot)??state.mine[slot];
+  if(existing)return [existing];
+  return p.bank.filter(placementCheck(p,state,slot));
+}
+// All perpendicular placements can complete a line without an explicit drop.
+function effective(p,lines,slot) {
+  if(lines[slot])return lines[slot];
+  const index=slot%p.size, opposite=p.opposite(slot)-index;
+  let word='';
+  for(let i=0;i<p.size;i++){
+    const cross=lines[opposite+i];
+    if(!cross)return null;
+    word+=cross[index];
+  }
+  return word;
+}
+export function addHint(p,state,random=Math.random){
+  const placed=placedLines(p,state);
+  let fewest=Infinity, tied=[];
+  for(const box of boxes){
+    const missing=[], incorrect=[];
+    for(const role of p.roles){
+      const slot=box*p.stride+role;
+      const word=effective(p,placed,slot);
+      if(!word)missing.push(slot);
+      else if(word!==p.answer[slot])incorrect.push(slot);
+    }
+    const filled=p.stride-missing.length;
+    const targets=[...missing,...incorrect].filter(s=>!fixedWord(p,state,s)&&placementCheck(p,state,s)(p.answer[s]));
+    if(!targets.length||filled>fewest)continue;
+    if(filled<fewest){fewest=filled;tied=[];}
+    tied.push(targets);
+  }
+  if(!tied.length)return null;
+  const targets=tied[Math.floor(random()*tied.length)];
+  const slot=targets[Math.floor(random()*targets.length)];
+  state.mine[slot]=null;
+  state.hints.push(slot);
+  return slot;
+}
+// Inspect only the evidence on the board, including words made entirely by crossings.
+export function inspectBoard(p,state,lift=null) {
+  const placed=placedLines(p,state,lift);
+  const words=placed.map((_,slot)=>effective(p,placed,slot));
+  const conflicts=new Set();
+  for(const box of boxes) {
+    for(let r=0;r<p.size;r++)for(let c=0;c<p.size;c++){
+      const across=p.roleAt(box,r,c,0),down=p.roleAt(box,r,c,1);
+      if(placed[across]&&placed[down]&&placed[across][c]!==placed[down][r]){
+        conflicts.add(across);conflicts.add(down);
+      }
+    }
+  }
+  // Both rules use completed lines, whether dropped directly or spelled by crossings.
+  function record(seen,word,slot){
+    if(seen.has(word)){
+      conflicts.add(seen.get(word));conflicts.add(slot);
+    }else seen.set(word,slot);
+  }
+  const byRole=p.roles.map(()=>new Map());
+  for(const box of boxes){
+    const inBox=new Map();
+    for(const role of p.roles){
+      const slot=box*p.stride+role,word=words[slot];
+      if(!word)continue;
+      if(!p.allowed.has(word))conflicts.add(slot);
+      record(inBox,word,slot);
+      record(byRole[role],word,slot);
+    }
+  }
+  return {conflicts,complete:!conflicts.size&&words.every(Boolean)};
+}
+export function completed(p,state){return inspectBoard(p,state).complete;}
+export function attempt(p,state,word,to,from=null) {
+  if(!p.allowed.has(word)||!Number.isInteger(to)||to<0||to>=p.given.length)return 'Choose a word and a line.';
+  if(from!==null && (state.mine[from]!==word || fixedWord(p,state,from)))return 'This word is fixed.';
+  if(fixedWord(p,state,to))return 'This word is fixed.';
+  if(from===to || (from===null && state.mine[to]===word))return '';
+  const next={...state,mine:[...state.mine]};
+  if(from!==null)next.mine[from]=null;
+  if(!placementCheck(p,next,to)(word))return 'This word does not fit here.';
+  next.mine[to]=word;
+  state.mine=next.mine;state.moves++;
+  return '';
+}
+export function remove(p,state,from) {
+  if(fixedWord(p,state,from) || !state.mine[from])return false;
+  state.mine[from]=null;
+  return true;
+}

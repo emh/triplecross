@@ -5,37 +5,48 @@ export function entries(rows) {
 }
 export const distinctWords = square => new Set(square).size===square.length;
 // Fill rows left-to-right. Every column must stay on a dictionary prefix.
-export function enumerate(bank) {
+export function enumerate(bank, perFirstWord=Infinity) {
   const size=bank[0].length;
-  const root=new Map();
+  const root={children:new Map()};
   for(const w of bank){
     let node=root;
     for(const ch of w){
-      if(!node.has(ch))node.set(ch,new Map());
-      node=node.get(ch);
+      if(!node.children.has(ch))node.children.set(ch,{children:new Map()});
+      node=node.children.get(ch);
     }
+    node.word=w;
   }
   const rows=[], result=[];
-  function visit(columns) {
+  function visit(columns,limit) {
     if(rows.length===size){
-      const square=entries(rows);
+      const square=[...rows,...columns.map(node=>node.word)];
       if(distinctWords(square))result.push(square);
       return;
     }
-    function row(node,word,next){
-      const c=word.length;
+    const next=Array(size);
+    function row(node,c){
       if(c===size){
-        if(!rows.includes(word)){rows.push(word);visit(next);rows.pop();}
+        if(!rows.includes(node.word)){rows.push(node.word);visit(next,limit);rows.pop();}
         return;
       }
-      for(const [ch,child] of node) {
-        const down=columns[c].get(ch);
-        if(down)row(child,word+ch,[...next,down]);
+      for(const [ch,child] of node.children) {
+        const down=columns[c].children.get(ch);
+        if(down){
+          next[c]=down;
+          row(child,c+1);
+          if(result.length>=limit)return;
+        }
       }
     }
-    row(root,'',[]);
+    row(root,0);
   }
-  visit(Array(size).fill(root));
+  for(const word of bank){
+    const columns=Array.from(word,ch=>root.children.get(ch));
+    if(columns.some(node=>!node))continue;
+    rows.push(word);
+    visit(columns,result.length+perFirstWord);
+    rows.pop();
+  }
   return result;
 }
 export function clash(a,b) { return a.some((w,s)=>w===b[s]); }

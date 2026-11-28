@@ -1,0 +1,293 @@
+import { post, visit, formatDay } from './api.mjs';
+import {boxes,puzzleData,crossing,matchingWords} from './model.mjs';
+
+const $=id=>document.getElementById(id);
+const board=$('board'), bank=$('bank'), removeWord=$('removeWord');
+const howTo = $('howTo'), finish = $('finish');
+const names = { 3: 'Small', 4: 'Medium', 5: 'Large' };
+const requested = Number(new URLSearchParams(location.search).get('size'));
+const size = Object.hasOwn(names, requested) ? requested : 3;
+let day, puzzle, game, won = false, busy = false, noticeTimer;
+let lineFilter = null, clockStart = null;
+const cellEls=[];
+function buildBoard(){
+  board.replaceChildren();cellEls.length=0;
+  document.querySelector('main').dataset.size=size;
+  document.querySelector('main').style.setProperty('--size',size);
+  board.setAttribute('aria-label','Nine '+size+' by '+size+' word squares');
+  for (const link of $('lengths').children) {
+    if (Number(link.dataset.length) === size) link.setAttribute('aria-current', 'page');
+  }
+  for(const b of boxes){
+    const group=document.createElement('div');
+    group.className='box';group.role='group';group.setAttribute('aria-label','Box '+(b+1));
+    for(let n=0;n<puzzle.cellCount;n++){
+      const el=document.createElement('button');
+      el.type='button';el.tabIndex=-1;el.className='cell';el.dataset.box=b;el.dataset.n=n;group.append(el);cellEls.push(el);
+    }
+    board.append(group);
+  }
+}
+function wordListScroller(){
+  return getComputedStyle(bank).overflowY==='visible'?document.scrollingElement:bank;
+}
+function elapsedNow() {
+  return game.elapsedMs + (clockStart === null ? 0 : performance.now() - clockStart);
+}
+function updateClock() {
+  if (!game) return;
+  game.elapsedMs = elapsedNow();
+  clockStart = won || document.hidden || howTo.open ? null : performance.now();
+}
+let lastCheckpoint = 0;
+function checkpoint() {
+  if (!game || won) return;
+  const elapsedMs = Math.floor(elapsedNow());
+  if (elapsedMs <= lastCheckpoint) return;
+  lastCheckpoint = elapsedMs;
+  post('time', { day, size, elapsedMs }, true).catch(() => { lastCheckpoint = 0; });
+}
+function acceptSnapshot(snapshot) {
+  const localTime = game ? elapsedNow() : 0;
+  for (const [slot, word] of snapshot.hints) puzzle.answer[slot] = word;
+  game = { ...snapshot, hints: snapshot.hints.map(([slot]) => slot) };
+  won = snapshot.complete;
+  if (!won) game.elapsedMs = Math.max(localTime, game.elapsedMs);
+  clockStart = null;
+  updateClock();
+}
+function announce(s){$('live').textContent=s;}
+function formatTime(ms){
+  const seconds=Math.floor(ms/1000);
+  const hours=Math.floor(seconds/3600);
+  const minutes=Math.floor(seconds/60)%60;
+  const pad=n=>String(n).padStart(2,'0');
+  return (hours?hours+':'+pad(minutes):String(minutes))+':'+pad(seconds%60);
+}
+function showFinish(){
+  if(!won||finish.open)return;
+  $('finish-time').textContent=formatTime(game.elapsedMs);
+  $('finish-hints').textContent=String(game.hints.length);
+  $('finish-moves').textContent=String(game.moves);
+  finish.showModal();
+}
+function notice(s){
+  clearTimeout(noticeTimer);const el=$('notice');el.textContent=s;el.hidden=!s;
+  if(s){announce(s);noticeTimer=setTimeout(()=>el.hidden=true,1800);}
+}
+function slotDesc(s){return 'box '+(1+puzzle.boxOf(s))+', '+puzzle.names[s%puzzle.stride];}
+function selectedSlot(){
+  if(!lineFilter)return null;
+  const {box,n,axis}=lineFilter;
+  return puzzle.roleAt(box,Math.floor(n/size),n%size,axis);
+}
+function selectedWord(){
+  if(!lineFilter)return null;
+  const {box,n,axis}=lineFilter;
+  return crossing(puzzle,game,box,Math.floor(n/size),n%size)[axis];
+}
+function clearSelection(){
+  const scroll=lineFilter?.scrollBefore??wordListScroller().scrollTop;
+  lineFilter=null;render();wordListScroller().scrollTop=scroll;
+  announce('All words.');
+}
+function cycleLine(cell){
+  const sameCell=lineFilter?.box===cell.box&&lineFilter.n===cell.n;
+  const scrollBefore=lineFilter?.scrollBefore??wordListScroller().scrollTop;
+  if(!sameCell){
+    lineFilter={...cell,axis:lineFilter?.axis??0,switched:false,scrollBefore};
+  }else if(lineFilter.switched){
+    lineFilter=null;
+  }else{
+    lineFilter.axis=1-lineFilter.axis;
+    lineFilter.switched=true;
+  }
+  const count=render();
+  wordListScroller().scrollTop=lineFilter?0:scrollBefore;
+  if(!lineFilter){announce('All words.');return;}
+  const entry=selectedWord();
+  const detail=entry ? entry.word+(entry.fixed?', fixed.':', can be removed.') :
+    count+' matching '+(count===1?'word.':'words.');
+  announce(slotDesc(selectedSlot())+', '+detail);
+}
+function highlightSelection(){
+  if(won)return;
+  const slot=selectedSlot();
+  if(slot==null)return;
+  const base=puzzle.boxOf(slot)*puzzle.cellCount;
+  for(const n of puzzle.cellsOf(slot))cellEls[base+n].classList.add('highlighted');
+}
+function span(cls,text){const el=document.createElement('span');el.className=cls;el.textContent=text;return el;}
+function drawBoard(){
+  for(const box of boxes)for(let n=0;n<puzzle.cellCount;n++){
+    const r=Math.floor(n/size),c=n%size,el=cellEls[box*puzzle.cellCount+n];
+    const [a,d]=crossing(puzzle,game,box,r,c);
+    el.replaceChildren();el.className='cell';
+    let label='Box '+(box+1)+', row '+(r+1)+', column '+(c+1);
+    if(a||d){
+      const hits=[a,d].filter(Boolean);
+      if(hits.some(h=>h.fixed))el.classList.add('fixed');
+      label+=', '+hits.map(h=>h.word+' '+(puzzle.axisOf(h.slot)?'down':'across')+(h.fixed?', fixed':'')).join(', ');
+      if(a&&d&&a.letter!==d.letter) {
+        el.classList.add('split');el.append(span('half across',a.letter),span('half down',d.letter));
+      }else el.textContent=hits[0].letter;
+    }else label+=', empty';
+    el.setAttribute('aria-label',label);
+  }
+  highlightSelection();
+}
+function buildBank(){
+  bank.replaceChildren();
+  for(const w of puzzle.bank){
+    const el=document.createElement('button');el.type='button';el.dataset.word=w;el.className='tile';el.setAttribute('aria-label',w);
+    const strip=span('strip','');for(const l of w)strip.append(span('',l));
+    el.append(strip);bank.append(el);
+  }
+}
+function render(){
+  drawBoard();
+  const slot=selectedSlot(), entry=selectedWord();
+  const matches=slot!==null&&!entry ? new Set(matchingWords(puzzle,game,slot)) : null;
+  bank.hidden=won||!!entry;
+  if(!bank.hidden){
+    for(const tile of bank.children){
+      tile.hidden=!!matches&&!matches.has(tile.dataset.word);
+      tile.disabled=slot===null;
+    }
+  }
+  removeWord.hidden=won||!entry||entry.fixed;
+  if(!removeWord.hidden){
+    const label='Remove '+entry.word+' from '+slotDesc(slot);
+    removeWord.setAttribute('aria-label',label);
+    removeWord.title=label;
+  }
+  $('result').hidden=!won;
+  $('hint').disabled=won;
+  $('noMatches').hidden=won||matches?.size!==0;
+  return matches?.size??puzzle.bank.length;
+}
+async function play(action, details = {}) {
+  if (!game || busy || won) return false;
+  busy = true;
+  board.setAttribute('aria-busy', 'true');
+  try {
+    const result = await post('action', {
+      day, size, revision: game.revision, elapsedMs: Math.floor(elapsedNow()), action, ...details
+    });
+    acceptSnapshot(result.game);
+    notice('');
+    render();
+    if (won) showFinish();
+    else if (result.refreshed) notice('Board updated from your saved game.');
+    else announce(action === 'hint' ? 'Hint added.' : action === 'remove' ? 'Word removed.' : details.word + ' placed.');
+    return true;
+  } catch (error) {
+    notice(error.message === 'Failed to fetch' ? 'Connection lost. Try your move again.' : error.message);
+    return false;
+  } finally {
+    busy = false;
+    board.removeAttribute('aria-busy');
+  }
+}
+board.addEventListener('click',e=>{
+  const cell=e.target.closest('.cell');
+  if(won||busy||!cell)return;
+  board.focus({preventScroll:true});
+  cycleLine({box:Number(cell.dataset.box),n:Number(cell.dataset.n)});
+});
+bank.addEventListener('click',async e=>{
+  const tile=e.target.closest('.tile'), slot=selectedSlot();
+  if(won||slot===null||bank.hidden||!tile||tile.hidden||tile.disabled)return;
+  const word=tile.dataset.word;
+  const placed = await play('place', { word, slot });
+  if (placed && !won && e.detail === 0) removeWord.focus({preventScroll:true});
+});
+async function removeSelectedWord(){
+  const slot = selectedSlot();
+  if (slot === null || !game.mine[slot]) return;
+  if (await play('remove', { slot })) {
+    wordListScroller().scrollTop = 0;
+    board.focus({ preventScroll: true });
+  }
+}
+removeWord.addEventListener('click',removeSelectedWord);
+document.addEventListener('click',e=>{
+  if(!lineFilter||won||howTo.open||finish.open)return;
+  if(e.clientY>=board.getBoundingClientRect().bottom&&e.target.matches('#bank, #noMatches, .top, main, body, html'))clearSelection();
+});
+$('hint').addEventListener('click', () => play('hint'));
+$('result').addEventListener('click',showFinish);
+$('closeFinish').addEventListener('click',()=>finish.close());
+finish.addEventListener('close',()=>{
+  if(won)$('result').focus({preventScroll:true});
+});
+
+document.addEventListener('keydown',e=>{
+  if(!game||busy||won||howTo.open||finish.open||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='Escape'&&lineFilter){
+    clearSelection();board.focus({preventScroll:true});return;
+  }
+  if(e.target!==board)return;
+  const {box,n}=lineFilter??{box:0,n:0};
+  if(e.key==='Enter'||e.key===' '){
+    e.preventDefault();cycleLine({box,n});return;
+  }
+  if(e.key==='Delete'||e.key==='Backspace'){
+    e.preventDefault();removeSelectedWord();return;
+  }
+  const offsets={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
+  const delta=offsets[e.key];
+  if(!delta)return;
+  e.preventDefault();
+  const width=puzzle.width;
+  const r=Math.floor(box/3)*size+Math.floor(n/size)+delta[0];
+  const c=box%3*size+n%size+delta[1];
+  cycleLine(puzzle.cellFromWorld((r+width)%width,(c+width)%width));
+});
+$('openHelp').addEventListener('click', () => {
+  howTo.showModal();
+  updateClock();
+  howTo.querySelector('.help-copy').scrollTop = 0;
+});
+howTo.addEventListener('close', () => {
+  updateClock();
+  if (document.activeElement === document.body) board.focus({ preventScroll: true });
+});
+document.addEventListener('visibilitychange', () => {
+  updateClock();
+  if (document.hidden) checkpoint();
+});
+window.addEventListener('pagehide', () => {
+  if (game) game.elapsedMs = elapsedNow();
+  clockStart = null;
+  checkpoint();
+});
+window.addEventListener('pageshow', updateClock);
+setInterval(() => { if (clockStart !== null) checkpoint(); }, 30000);
+
+async function openDaily() {
+  const loading = $('loading');
+  loading.textContent = 'Loading today’s puzzle…';
+  try {
+    const result = await post('start', { size });
+    day = result.day;
+    puzzle = puzzleData(result.board);
+    acceptSnapshot(result.game);
+    $('edition').textContent = names[size] + ' · ' + formatDay(day) + ' (UTC)';
+    document.title = names[size] + ' Daily Puzzle · Triple Cross';
+    buildBoard();
+    buildBank();
+    render();
+    loading.hidden = true;
+    if (won) showFinish();
+  } catch {
+    loading.textContent = 'Today’s puzzle could not be loaded. ';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Try again';
+    retry.addEventListener('click', openDaily, { once: true });
+    loading.append(retry);
+  }
+}
+visit('play').catch(() => {});
+openDaily();

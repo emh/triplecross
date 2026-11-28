@@ -1,14 +1,31 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {puzzleData,emptyGame,addHint,completed,attempt,remove,inspectBoard,crossing,matchingWords} from '../dist/model.mjs';
+const library=process.argv.includes('--library');
+const {puzzleData,emptyGame,addHint,completed,attempt,remove,inspectBoard,crossing,matchingWords} =
+  await import(library?'../../public/model.mjs':'../dist/model.mjs');
 
 const files=['puzzles.json','puzzles-4.json','puzzles-5.json'];
-const book=files.flatMap(name=>JSON.parse(fs.readFileSync(new URL('../dist/'+name,import.meta.url))));
+const directory=new URL(library?'../../server/puzzles/':'../dist/',import.meta.url);
+const book=files.flatMap((name,index)=>{
+  const pack=JSON.parse(fs.readFileSync(new URL(name,directory)));
+  if(library)assert.equal(pack.length,750,name);
+  for(const board of pack)assert(board.rows.every(rows=>rows.length===3+index),name);
+  return pack;
+});
 const ids=new Set();
+const banks=new Set();
+const vocabulary=new Set(['words.txt','long-words.txt'].flatMap(name=>
+  fs.readFileSync(new URL(name,import.meta.url),'utf8').trim().split(/\s+/)));
 function verifyBoard(raw){
   const p=puzzleData(raw),bank=new Set(raw.bank), all=[];
   assert.equal(raw.rows.length,9);
   assert(raw.bank.every(w=>new RegExp('^[A-Z]{'+p.size+'}$').test(w)));
+  assert(raw.bank.every(w=>vocabulary.has(w)));
+  assert.equal(raw.bank.length,bank.size);
+  assert.deepEqual(bank,new Set(p.answer));
+  const signature=[...bank].sort().join(',');
+  assert(!banks.has(signature),'Duplicate word bank');
+  banks.add(signature);
   assert(raw.rows.every(rows=>rows.length===p.size));
   const prefixes=new Set([...bank].flatMap(w=>Array.from(w,(_,i)=>w.slice(0,i+1))));
   function enumerateRows(rows,columns) {
@@ -45,6 +62,11 @@ function verifyBoard(raw){
   }
   assert.equal(raw.clues.length,8);
   assert.equal(new Set(raw.clues.map(c=>c[0])).size,8);
+  for(const [box,slot,word] of raw.clues){
+    assert(Number.isInteger(box)&&box>=0&&box<9);
+    assert(Number.isInteger(slot)&&slot>=0&&slot<p.stride);
+    assert.equal(word,p.answer[box*p.stride+slot]);
+  }
   assert.deepEqual(count(raw.clues),[p.answer]);
   for(const clue of raw.clues)assert.equal(count(raw.clues.filter(c=>c!==clue)).length,2);
   const id=raw.rows.flat().join('');
@@ -139,4 +161,4 @@ for(const puzzle of book){
     }
   }
 }
-console.log(book.length+' distinct puzzles: uniqueness, starter clues, placements, conflicts, and balanced fixed hints verified.');
+console.log(book.length+' distinct word banks verified. Each has exactly one solution and every starting clue is necessary.');

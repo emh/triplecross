@@ -2,8 +2,11 @@ import fs from 'node:fs';
 import {enumerate, solve, clash, range, entries, boxes, distinctWords} from './solver.mjs';
 const size=Number(process.argv[2]??3);
 if(![3,4,5].includes(size))throw Error('Expected a word length of 3, 4 or 5.');
-const roles=range(size*2), count=size===3?32:6;
-const out=new URL(size===3?'../dist/puzzles.json':'../dist/puzzles-'+size+'.json',import.meta.url);
+const library=process.argv.includes('--library');
+const roles=range(size*2), count=library?750:size===3?32:6;
+const file=size===3?'puzzles.json':'puzzles-'+size+'.json';
+const sample=new URL('../dist/'+file,import.meta.url);
+const directory=new URL(library?'../../server/puzzles/':'../dist/',import.meta.url);
 const list=size===3?'./words.txt':'./long-words.txt';
 const vocabulary=fs.readFileSync(new URL(list,import.meta.url),'utf8').trim().split(/\s+/).filter(w=>w.length===size);
 let seed=0xdc3865;
@@ -16,8 +19,17 @@ function catalog(){
   if(size===3)return enumerate(vocabulary);
   const dictionary=new Set(vocabulary);
   const seeds=JSON.parse(fs.readFileSync(new URL('./seed-squares.json',import.meta.url)))[size];
-  return seeds.map(entries).filter(v=>distinctWords(v)&&v.every(w=>dictionary.has(w)))
-    .flatMap(v=>[v,[...v.slice(size),...v.slice(0,size)]]);
+  const squares=seeds.map(entries).filter(v=>distinctWords(v)&&v.every(w=>dictionary.has(w)));
+  // Sample the full vocabulary for variety when constructing the daily library.
+  // The subsequent uniqueness proof always enumerates the entire final bank.
+  if(library)squares.push(...enumerate(shuffled(vocabulary),6));
+  const byRows=new Map();
+  for(const square of squares){
+    for(const oriented of [square,[...square.slice(size),...square.slice(0,size)]]){
+      byRows.set(oriented.slice(0,size).join(''),oriented);
+    }
+  }
+  return [...byRows.values()];
 }
 const squares=catalog();
 const byRole=roles.map(()=>new Map());
@@ -58,10 +70,14 @@ function makeBoard(){
   }
   return null;
 }
-const pack=[];
-for(let trial=0;trial<12000&&pack.length<count;trial++){
+// Retain sample boards and their content IDs in existing databases.
+const pack=library?JSON.parse(fs.readFileSync(sample,'utf8')):[];
+const banks=new Set(pack.map(p=>[...p.bank].sort().join(',')));
+for(let trial=0;trial<(library?count*1000:12000)&&pack.length<count;trial++){
   const board=makeBoard();if(!board)continue;
-  const {chosen,bank}=board, all=enumerate(bank);
+  const {chosen,bank}=board, signature=bank.join(',');
+  if(banks.has(signature))continue;
+  const all=enumerate(bank);
   for(const blank of shuffled(boxes)){
     const others=boxes.filter(i=>i!==blank);
     // Even if all other boxes were solved, this blank must be determined.
@@ -76,11 +92,16 @@ for(let trial=0;trial<12000&&pack.length<count;trial++){
       if(across<2 || across>6 || new Set(clues.map(([,slot])=>slot)).size<4)continue;
       if(solve(all,clues).length!==1)continue;
       pack.push({bank, rows:chosen.map(v=>v.slice(0,size)), clues});
+      banks.add(signature);
+      if(library&&pack.length%100===0)console.log(size+' letters: '+pack.length+'/'+count);
       break;
     }
     if(pack.at(-1)?.bank===bank)break;
   }
 }
 if(pack.length!==count)throw Error('Generation budget exhausted after '+pack.length+' verified boards.');
-fs.writeFileSync(out,JSON.stringify(pack));
+fs.mkdirSync(directory,{recursive:true});
+const out=new URL(file,directory);
+const content=library?'[\n'+pack.map(p=>JSON.stringify(p)).join(',\n')+'\n]\n':JSON.stringify(pack);
+fs.writeFileSync(out,content);
 console.log(pack.length+' unique puzzles with eight prefilled words each.');

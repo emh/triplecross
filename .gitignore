@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+.local/
+.playwright-mcp/
+.env
+.env.*
+!.env.example
+.dev.vars*
