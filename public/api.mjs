@@ -39,8 +39,3 @@ export function visit(page) {
   try { referrer = new URL(document.referrer).origin; } catch {}
   return post('visit', { id: visitId, page, referrer });
 }
-
-export function formatDay(day) {
-  return new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
-    .format(new Date(day + 'T12:00:00Z'));
-}

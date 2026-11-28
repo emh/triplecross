@@ -1,11 +1,8 @@
-import { visit, formatDay } from './api.mjs';
+import { visit } from './api.mjs';
 
 async function refresh() {
-  let day = new Date().toISOString().slice(0, 10), games = [];
-  try { ({ day, games } = await visit('home')); } catch { /* The static links still work. */ }
-  const date = document.querySelector('time');
-  date.dateTime = day;
-  date.textContent = formatDay(day);
+  let games;
+  try { ({ games } = await visit('home')); } catch { return; }
   for (const choice of document.querySelectorAll('.choice')) {
     const game = games.find(item => item.size === Number(choice.dataset.size));
     choice.querySelector('.play-label').textContent = game ? (game.complete ? 'View result' : 'Resume') : 'Play';

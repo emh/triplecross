@@ -5,11 +5,6 @@
 <link rel="stylesheet" href="../game.css"></head>
 <body><main><div class="top"><header><h1><a href="../" aria-label="Triple Cross home">Triple Cross</a></h1><div class="controls">
 <button type="button" id="hint" disabled>Hint</button>
-<nav id="lengths" aria-label="Daily puzzles">
-  <a href="?size=3" data-length="3" aria-label="Small, 3-letter puzzle">3</a>
-  <a href="?size=4" data-length="4" aria-label="Medium, 4-letter puzzle">4</a>
-  <a href="?size=5" data-length="5" aria-label="Large, 5-letter puzzle">5</a>
-</nav>
 <button id="openHelp" type="button" aria-label="How to play" aria-haspopup="dialog" aria-controls="howTo" title="How to play"><span aria-hidden="true">?</span></button>
 </div></header>
 <p class="edition" id="edition"></p>
@@ -32,7 +27,7 @@
     <p>Fill all nine squares. Every row and column must spell a word from the list, and crossing letters must match.</p>
     <p>Use a word at most once per square and once per position across squares. For example, two squares can’t have the same word in their top row.</p>
     <h3>Place a word</h3>
-    <p>Tap a cell to select its row. Tap the same cell again to switch to its column, or a third time to clear the selection. Tapping a different cell keeps the current direction.</p>
+    <p>Tap a cell to select its row. Tap any highlighted cell to switch to the crossing line through that cell. Tapping outside the highlighted line keeps the current direction.</p>
     <p>Tap a word in the filtered list to fill the selected line. To change a word you placed, select its line and tap the trash button. The matching words will appear again.</p>
     <h3>Read the grid</h3>
     <dl class="help-key">

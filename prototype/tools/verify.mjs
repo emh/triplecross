@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const library=process.argv.includes('--library');
-const {puzzleData,emptyGame,addHint,completed,attempt,remove,inspectBoard,crossing,matchingWords} =
+const {puzzleData,puzzleNumber,emptyGame,addHint,completed,attempt,remove,inspectBoard,crossing,matchingWords} =
   await import(library?'../../public/model.mjs':'../dist/model.mjs');
 
 const files=['puzzles.json','puzzles-4.json','puzzles-5.json'];
@@ -14,6 +14,7 @@ const book=files.flatMap((name,index)=>{
 });
 const ids=new Set();
 const banks=new Set();
+const labels=new Set();
 const vocabulary=new Set(['words.txt','long-words.txt'].flatMap(name=>
   fs.readFileSync(new URL(name,import.meta.url),'utf8').trim().split(/\s+/)));
 function verifyBoard(raw){
@@ -26,6 +27,11 @@ function verifyBoard(raw){
   const signature=[...bank].sort().join(',');
   assert(!banks.has(signature),'Duplicate word bank');
   banks.add(signature);
+  if(library){
+    const label=p.size+' #'+puzzleNumber(raw.bank);
+    assert(!labels.has(label),'Duplicate puzzle label '+label);
+    labels.add(label);
+  }
   assert(raw.rows.every(rows=>rows.length===p.size));
   const prefixes=new Set([...bank].flatMap(w=>Array.from(w,(_,i)=>w.slice(0,i+1))));
   function enumerateRows(rows,columns) {

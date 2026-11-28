@@ -22,9 +22,8 @@ h1 { font-size: clamp(3.4rem,7.5vw,6.4rem); line-height: .91; letter-spacing: -.
 .mini-square b { background: white; display: grid; place-items: center; font-size: clamp(.8rem,1.6vw,1.28rem); line-height: 1 }
 .mini-square .fixed { background: var(--blue) }
 .mini-square .selected { background: var(--yellow) }
-.section-bar { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: 1rem }
+#daily-title { margin-bottom: 1rem }
 h2 { font-size: clamp(1.6rem,3.2vw,2.2rem); letter-spacing: -.065em; line-height: 1.1 }
-time { color: #525252; font-size: .9rem }
 .choices { display: grid; grid-template-columns: repeat(3,1fr); border: 2px solid var(--line) }
 .choice { padding: clamp(15px,2.4vw,26px); text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 1.45rem }
 .choice + .choice { border-left: 1px solid var(--line) }
@@ -46,7 +45,6 @@ dd { margin-top: .35rem; font-size: 1rem; line-height: 1.55 }
   h1 { font-size: clamp(2.75rem,8.5vw,3.7rem) }
   .hero p { font-size: 1rem; margin-top: .8rem; line-height: 1.4 }
   .example { flex: 0 1 40%; margin: 0 }
-  .section-bar { flex-wrap: wrap }
   .choice { padding: 12px 9px; gap: .8rem }
   .choice h3 { font-size: 1.24rem }
   .choice p { font-size: .88rem }

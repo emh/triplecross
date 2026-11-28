@@ -1,4 +1,13 @@
 export const boxes = Array.from({length:9}, (_,i) => i);
+
+// Each board has a distinct bank. Its six-digit label survives library reordering.
+export function puzzleNumber(bank) {
+  let hash = 2166136261;
+  for (const word of [...bank].sort()) {
+    for (const letter of word) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619);
+  }
+  return 100000 + (hash >>> 0) % 900000;
+}
 const range = count => Array.from({length:count}, (_,i) => i);
 
 export function puzzleData(raw) {

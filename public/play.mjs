@@ -1,5 +1,5 @@
-import { post, visit, formatDay } from './api.mjs';
-import {boxes,puzzleData,crossing,matchingWords} from './model.mjs';
+import { post, visit } from './api.mjs';
+import {boxes,puzzleData,puzzleNumber,crossing,matchingWords} from './model.mjs';
 
 const $=id=>document.getElementById(id);
 const board=$('board'), bank=$('bank'), removeWord=$('removeWord');
@@ -15,9 +15,6 @@ function buildBoard(){
   document.querySelector('main').dataset.size=size;
   document.querySelector('main').style.setProperty('--size',size);
   board.setAttribute('aria-label','Nine '+size+' by '+size+' word squares');
-  for (const link of $('lengths').children) {
-    if (Number(link.dataset.length) === size) link.setAttribute('aria-current', 'page');
-  }
   for(const b of boxes){
     const group=document.createElement('div');
     group.className='box';group.role='group';group.setAttribute('aria-label','Box '+(b+1));
@@ -91,20 +88,14 @@ function clearSelection(){
   lineFilter=null;render();wordListScroller().scrollTop=scroll;
   announce('All words.');
 }
-function cycleLine(cell){
-  const sameCell=lineFilter?.box===cell.box&&lineFilter.n===cell.n;
+function selectLine(cell, {activate=true}={}){
+  let axis=lineFilter?.axis??0;
+  const slot=puzzle.roleAt(cell.box,Math.floor(cell.n/size),cell.n%size,axis);
+  if(activate && slot===selectedSlot())axis=1-axis;
   const scrollBefore=lineFilter?.scrollBefore??wordListScroller().scrollTop;
-  if(!sameCell){
-    lineFilter={...cell,axis:lineFilter?.axis??0,switched:false,scrollBefore};
-  }else if(lineFilter.switched){
-    lineFilter=null;
-  }else{
-    lineFilter.axis=1-lineFilter.axis;
-    lineFilter.switched=true;
-  }
+  lineFilter={...cell,axis,scrollBefore};
   const count=render();
-  wordListScroller().scrollTop=lineFilter?0:scrollBefore;
-  if(!lineFilter){announce('All words.');return;}
+  wordListScroller().scrollTop=0;
   const entry=selectedWord();
   const detail=entry ? entry.word+(entry.fixed?', fixed.':', can be removed.') :
     count+' matching '+(count===1?'word.':'words.');
@@ -193,7 +184,7 @@ board.addEventListener('click',e=>{
   const cell=e.target.closest('.cell');
   if(won||busy||!cell)return;
   board.focus({preventScroll:true});
-  cycleLine({box:Number(cell.dataset.box),n:Number(cell.dataset.n)});
+  selectLine({box:Number(cell.dataset.box),n:Number(cell.dataset.n)});
 });
 bank.addEventListener('click',async e=>{
   const tile=e.target.closest('.tile'), slot=selectedSlot();
@@ -230,7 +221,7 @@ document.addEventListener('keydown',e=>{
   if(e.target!==board)return;
   const {box,n}=lineFilter??{box:0,n:0};
   if(e.key==='Enter'||e.key===' '){
-    e.preventDefault();cycleLine({box,n});return;
+    e.preventDefault();selectLine({box,n});return;
   }
   if(e.key==='Delete'||e.key==='Backspace'){
     e.preventDefault();removeSelectedWord();return;
@@ -242,7 +233,7 @@ document.addEventListener('keydown',e=>{
   const width=puzzle.width;
   const r=Math.floor(box/3)*size+Math.floor(n/size)+delta[0];
   const c=box%3*size+n%size+delta[1];
-  cycleLine(puzzle.cellFromWorld((r+width)%width,(c+width)%width));
+  selectLine(puzzle.cellFromWorld((r+width)%width,(c+width)%width),{activate:false});
 });
 $('openHelp').addEventListener('click', () => {
   howTo.showModal();
@@ -273,8 +264,9 @@ async function openDaily() {
     day = result.day;
     puzzle = puzzleData(result.board);
     acceptSnapshot(result.game);
-    $('edition').textContent = names[size] + ' · ' + formatDay(day) + ' (UTC)';
-    document.title = names[size] + ' Daily Puzzle · Triple Cross';
+    const edition = names[size] + ' #' + puzzleNumber(result.board.bank);
+    $('edition').textContent = edition;
+    document.title = edition + ' · Triple Cross';
     buildBoard();
     buildBank();
     render();

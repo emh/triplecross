@@ -9,13 +9,7 @@ h1{font-size:clamp(28px,7.8vw,47px);font-weight:780;line-height:.95;letter-spaci
 .controls{gap:clamp(6px,1.5vw,12px)}
 button{font:inherit;color:inherit;background:white;border-radius:0;-webkit-tap-highlight-color:transparent}
 button:focus-visible,#board:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-#lengths{display:flex;border:1px solid var(--ink)}
-#lengths a{min-width:30px;min-height:34px;border:0;padding:3px 7px;font-size:14px;font-weight:600;cursor:pointer}
-#lengths a+a{border-left:1px solid var(--ink)}
-#lengths a[aria-current=page]{background:var(--ink);color:white}
-#lengths a:focus-visible{position:relative;z-index:1}
-#hint{min-height:36px;padding:4px 0;border:0;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
-#hint{padding-inline:5px}
+#hint{min-height:36px;padding:4px 14px;border:1px solid currentColor;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
 #hint:disabled{color:#777;cursor:default}
 #openHelp{display:grid;place-items:center;min-width:30px;min-height:36px;padding:0;border:0;cursor:pointer}
 #openHelp span{display:grid;place-items:center;width:20px;height:20px;border:1.5px solid currentColor;border-radius:50%;font-size:14px;line-height:1;font-weight:700}
@@ -83,13 +77,13 @@ body:has(dialog[open]){overflow:hidden}
   main{height:auto;min-height:100vh;min-height:100dvh}
   #bank{flex:none;overflow:visible}
 }
-@container (max-width:345px){.controls{gap:3px}header{gap:4px}h1{font-size:26px}#lengths a{min-width:26px;padding-inline:5px}}
-@container (max-width:310px){#hint{padding-inline:2px}h1{font-size:24px}}
+@container (max-width:345px){.controls{gap:3px}header{gap:4px}h1{font-size:26px}}
+@container (max-width:310px){h1{font-size:24px}}
 @media(max-width:370px){#bank{column-gap:5px}}
 @media(max-height:470px){.top{padding-top:5px;padding-bottom:6px}header{min-height:34px;padding-bottom:4px}h1{font-size:28px}.play{margin-top:5px}}
 
-h1 a,#lengths a,.dialog-footer a{color:inherit;text-decoration:none}
-#lengths a,.dialog-footer a{display:inline-flex;align-items:center;justify-content:center}
+h1 a,.dialog-footer a{color:inherit;text-decoration:none}
+.dialog-footer a{display:inline-flex;align-items:center;justify-content:center}
 .dialog-footer a{color:white}
 a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .edition{font-size:.85rem;margin:9px 0;color:#444}
