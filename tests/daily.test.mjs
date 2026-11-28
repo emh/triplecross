@@ -71,6 +71,7 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   await db.prepare("INSERT INTO games(visitor_id,day,size,state) SELECT 'tester',day,size,'{}' FROM daily_puzzles").run();
   await migrate('0004_retire_testing_editions.sql');
   await migrate('0005_tiny_editions.sql');
+  await migrate('0006_practice_games.sql');
   assert.deepEqual((await db.prepare('SELECT day,size,puzzle_id FROM daily_puzzles').all()).results,
     [{ day: '2026-01-02', size: 4, puzzle_id: '4-0' }]);
   assert.deepEqual((await db.prepare('SELECT day,size FROM games').all()).results, [{ day: '2026-01-02', size: 4 }]);
@@ -80,8 +81,16 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
     assert.equal(new Set(replacement.clues.map(([box]) => box)).size, 9);
   }
   await db.prepare("DELETE FROM games WHERE visitor_id='tester'").run();
+  const [tinyBoard] = JSON.parse(await readFile(new URL('../server/puzzles/puzzles-tiny.json', import.meta.url)));
+  await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('tiny', 3, JSON.stringify(tinyBoard)).run();
   const visit = { id: crypto.randomUUID(), page: 'home', referrer: 'https://example.org/private/search' };
-  await Promise.all([post('visit', visit), post('visit', visit)]);
+  const [home, concurrentHome] = await Promise.all([post('visit', visit), post('visit', visit)]);
+  assert.deepEqual(home.previews, concurrentHome.previews);
+  for (const size of [2, 3, 4, 5]) {
+    const board = await assignedPuzzle(db, home.day, size, '2026-11-27');
+    assert.deepEqual(home.previews[size], { letters: board.rows[0].length, squares: board.gridSide ?? 3,
+      clues: board.clues.map(([box, role]) => [box, role]) });
+  }
   assert.equal(await db.prepare('SELECT count(*) FROM visits').first('count(*)'), 1);
   assert.equal(await db.prepare('SELECT referrer_host FROM visits').first('referrer_host'), 'example.org');
   assert.equal(await db.prepare('SELECT count(*) FROM games').first('count(*)'), 0);
@@ -91,7 +100,7 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   assert.deepEqual(a, b);
   assert.deepEqual(a.board, c.board);
   assert.deepEqual(Object.keys(a.board).sort(), ['bank', 'clues', 'rulesVersion', 'size']);
-  assert.equal(await db.prepare('SELECT count(*) FROM daily_puzzles WHERE day=?').bind(a.day).first('count(*)'), 1);
+  assert.equal(await db.prepare('SELECT count(*) FROM daily_puzzles WHERE day=?').bind(a.day).first('count(*)'), 4);
   assert.equal(a.board.rulesVersion, 2);
   assert.equal(new Set(a.board.clues.map(([box]) => box)).size, 9);
   const small = { day: a.day, size: 3 };
@@ -126,17 +135,18 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   assert.equal(games.filter(round => round.complete).length, 1);
   const counts = await db.prepare('SELECT COUNT(*) AS starts, COUNT(completed_at) AS finishes, COUNT(DISTINCT visitor_id) AS players FROM games').first();
   assert.deepEqual(counts, { starts: 4, finishes: 1, players: 2 });
-  const [tinyBoard] = JSON.parse(await readFile(new URL('../server/puzzles/puzzles-tiny.json', import.meta.url)));
-  await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('tiny', 3, JSON.stringify(tinyBoard)).run();
   const tiny = await post('start', { size: 2 });
   assert.equal(tiny.board.gridSide, 2);
   assert.equal(tiny.board.size, 3);
   assert.equal(tiny.game.mine.length, 24);
   assert.deepEqual(tiny.board, (await post('start', { size: 2 }, other)).board);
   const round = { day: tiny.day, size: 2 };
-  let tinyGame = (await post('action', { ...round, action: 'hint', revision: 0, elapsedMs: 500 })).game;
   const tinyFixed = new Set(tiny.board.clues.map(([box, role]) => box * 6 + role));
-  tinyFixed.add(tinyGame.hints[0][0]);
+  const column = tiny.game.mine.findIndex((_, slot) => slot % 6 >= 3 && !tinyFixed.has(slot));
+  let tinyGame = (await post('action', { ...round, action: 'hint', slot: column, revision: 0, elapsedMs: 500 })).game;
+  assert.equal(tinyGame.hints[0][0], column);
+  assert.equal((await send('action', { ...round, action: 'hint', slot: column, revision: 1, elapsedMs: 500 })).status, 422);
+  tinyFixed.add(column);
   for (const [box, rows] of tinyBoard.rows.entries()) {
     for (const [row, word] of rows.entries()) {
       const slot = box * 6 + row;
@@ -148,6 +158,23 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   assert.deepEqual((await post('start', { size: 2 })).game, tinyGame);
   assert.deepEqual((await start()).game, game);
   assert((await post('visit', visit)).games.some(g => g.size === 2 && g.complete));
+  const practice = { size: 3, practiceId: crypto.randomUUID() };
+  const [first, retry] = await Promise.all([post('start', practice), post('start', practice)]);
+  assert.deepEqual(first, retry);
+  assert.notDeepEqual(first.board.bank, a.board.bank);
+  assert.equal((await send('action', { ...practice, action: 'hint', revision: 0, elapsedMs: 100 }, other)).status, 404);
+  const fixedPractice = new Set(first.board.clues.map(([box, role]) => box * 6 + role));
+  const rowSlot = first.game.mine.findIndex((_, slot) => slot % 6 < 3 && !fixedPractice.has(slot));
+  const practiceGame = (await post('action', { ...practice, action: 'hint', slot: rowSlot, revision: 0, elapsedMs: 100 })).game;
+  assert.deepEqual(practiceGame.hints.map(([slot]) => slot), [rowSlot]);
+  await post('time', { ...practice, elapsedMs: 1234 });
+  assert.deepEqual((await post('start', practice)).game, { ...practiceGame, elapsedMs: 1234 });
+  const nextPractice = await post('start', { size: 3, practiceId: crypto.randomUUID(), previousPracticeId: practice.practiceId });
+  assert.equal(nextPractice.game.revision, 0);
+  assert.notDeepEqual(nextPractice.board.bank, first.board.bank);
+  assert.notDeepEqual(nextPractice.board.bank, a.board.bank);
+  assert.deepEqual((await start()).game, game);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM practice_games').first('n'), 2);
   // Catalog growth must never change a puzzle people have already started.
   await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('extra', 3, JSON.stringify(raw)).run();
   assert.deepEqual(await assignedPuzzle(db, a.day, 3, '2026-11-27'), raw);

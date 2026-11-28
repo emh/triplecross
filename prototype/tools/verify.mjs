@@ -140,14 +140,14 @@ function verifyHints(raw){
   assert.deepEqual(matchingWords(p,game,first),[p.answer[first]]);
   assert(attempt(p,game,p.answer[first],first));
   assert(!remove(p,game,first));
-  for(let box=0;box<raw.rows.length;box++){
-    const saved=structuredClone(game);
-    for(const choice of [0,0.999]){
-      const copy=structuredClone(saved),random=[(box+0.5)/raw.rows.length,choice];
-      const slot=addHint(p,copy,()=>random.shift());
-      const options=p.roles.map(role=>box*p.stride+role).filter(s=>!p.given[s]&&s!==first);
-      assert.equal(slot,choice===0?options[0]:options.at(-1));
-    }
+  const options=p.answer.map((_,s)=>s).filter(s=>!p.given[s]&&s!==first);
+  for(const choice of [0,0.999]){
+    const copy=structuredClone(game);
+    assert.equal(addHint(p,copy,()=>choice),choice===0?options[0]:options.at(-1));
+  }
+  if(library){
+    const copy=emptyGame(p);
+    assert.equal(addHint(p,copy,()=>0.999),options.at(-1),'A random hint can land outside the emptiest square');
   }
   const partial=emptyGame(p);
   for(let r=0;r<p.size;r++)attempt(p,partial,p.answer[blank*p.stride+r],blank*p.stride+r);

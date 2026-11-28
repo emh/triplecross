@@ -14,45 +14,63 @@
   </span>
   Triple Cross
 </a></h1><div class="controls">
-<button type="button" id="hint" disabled>Hint</button>
-<button type="button" id="themeToggle" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">
+<button type="button" id="themeToggle" aria-label="System theme. Switch to light theme." title="System theme. Switch to light theme.">
   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <g class="monitor"><rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M12 17v4m-4 0h8"/></g>
     <path class="moon" d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/>
     <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
   </svg>
 </button>
 <button id="openHelp" type="button" aria-label="How to play" aria-haspopup="dialog" aria-controls="howTo" title="How to play"><span aria-hidden="true">?</span></button>
 </div></header>
-<p class="edition" id="edition"></p>
-<div id="loading" role="status">Loading today’s puzzle…</div>
+<div class="edition">
+  <span id="sizeTags" role="group" aria-label="Puzzle size"></span>
+  <span id="edition"></span>
+  <button type="button" id="newPractice" aria-label="New practice puzzle" title="New practice puzzle" hidden>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 7v5h-5M4 17v-5h5"/>
+      <path d="M20 12a8 8 0 0 0-14-5m-2 5a8 8 0 0 0 14 5"/>
+    </svg>
+  </button>
+</div>
+<div id="loading" role="status">Loading puzzle…</div>
 <noscript>Enable JavaScript to play. <a href="../">Read the rules</a>.</noscript>
 <div class="play"><div id="board" role="group" aria-label="Word squares" tabindex="0"></div></div>
 </div><button id="result" type="button" aria-haspopup="dialog" aria-controls="finish" hidden>View results</button>
 <p id="noMatches" hidden>No matching words</p>
 <div id="bank" role="group" aria-label="Reusable word bank">
-<button type="button" id="removeWord" aria-label="Remove selected word" title="Remove selected word" hidden>
-  <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10.5v6M14 10.5v6"/>
-  </svg>
-</button>
+<div id="bankActions">
+  <button type="button" id="removeWord" aria-label="Remove selected word" title="Remove selected word" hidden>
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10.5v6M14 10.5v6"/>
+    </svg>
+  </button>
+  <button type="button" id="hint" aria-label="Hint" title="Hint" disabled>
+    <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m3 18 11-11 3 3L6 21zM11 10l3 3"/>
+      <path d="m18 2 .8 2.2L21 5l-2.2.8L18 8l-.8-2.2L15 5l2.2-.8zM6 4v4M4 6h4m12 7v4m-2-2h4"/>
+    </svg>
+  </button>
+</div>
 </div>
 </main>
 <div id="notice" hidden></div><div id="live" class="sr" role="status" aria-live="polite"></div>
 <dialog id="howTo" aria-labelledby="howTitle">
   <div class="help-copy" tabindex="0">
     <h2 id="howTitle" tabindex="-1" autofocus>How to play</h2>
-    <p>Fill every square. Every row and column must spell a word from the list, and crossing letters must match.</p>
-    <p id="repeatRule">Use a word at most once in each square, across each full row, and down each full column. A full row or column runs from one edge of the board to the other.</p>
-    <h3>Place a word</h3>
-    <p>Tap a cell to select a line. If only one line is filled, the tap selects the open line. Otherwise it keeps your current direction, starting with a row. Tap the same cell again to switch direction, or a third time to deselect.</p>
-    <p>Tap a word to place it. Tap the same word again to remove it, or tap a faded word to replace it. The trash button at the end of the list also clears the line.</p>
-    <h3>Read the grid</h3>
-    <dl class="help-key">
-      <dt><i class="key-yellow" aria-hidden="true"></i>Yellow</dt>
-      <dd>Your selected line. The list shows words that match the crossing letters and obey both repeat rules, including any words completed by the crossings.</dd>
-      <dt><i class="key-fixed" aria-hidden="true"></i>Blue</dt>
-      <dd>A fixed clue. Tap <strong>Hint</strong> to add one in a square with the fewest filled words.</dd>
-    </dl>
+    <p>Tap a cell in the grid to select a row or column and see what words from the list fit there. Tap a word to place it. Change your mind? Tap another word or tap the
+      <svg role="img" aria-label="trash icon" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10.5v6M14 10.5v6"/></svg>
+      to remove it. Stuck? Tap the
+      <svg role="img" aria-label="wand" viewBox="0 0 24 24"><path d="m3 18 11-11 3 3L6 21zM11 10l3 3"/>
+    <path d="m18 2 .8 2.2L21 5l-2.2.8L18 8l-.8-2.2L15 5l2.2-.8zM6 4v4M4 6h4m12 7v4m-2-2h4"/></svg>
+      to get a hint.</p>
+    <h2>Rules</h2>
+    <p>It's like sudoku:</p>
+    <ol>
+      <li>Words can only appear once in a square.</li>
+      <li>Words can only appear once in a row across the board.</li>
+      <li>Words can only appear once in a column down the board.</li>
+    </ol>
   </div>
   <form method="dialog" class="help-footer dialog-footer"><button type="submit">Play</button></form>
 </dialog>

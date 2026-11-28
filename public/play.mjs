@@ -1,13 +1,34 @@
-import { post, visit } from './api.mjs';
+import { newId, post, visit } from './api.mjs';
 import {puzzleData,puzzleNumber,crossing,matchingWords,preferredAxis} from './model.mjs';
 
 const $=id=>document.getElementById(id);
-const board=$('board'), bank=$('bank'), removeWord=$('removeWord');
+const board=$('board'), bank=$('bank'), removeWord=$('removeWord'), hint=$('hint');
 const howTo = $('howTo'), finish = $('finish');
 const names = { 2: 'Tiny', 3: 'Small', 4: 'Medium', 5: 'Large' };
-const requested = Number(new URLSearchParams(location.search).get('size'));
+const params = new URLSearchParams(location.search);
+const requested = Number(params.get('size'));
 const category = Object.hasOwn(names, requested) ? requested : 3;
-let day, puzzle, game, won = false, busy = false, noticeTimer;
+const practice = params.get('mode') === 'practice';
+for (const [size, name] of Object.entries(names)) {
+  const current = Number(size) === category;
+  if (!practice && !current) continue;
+  const tag = document.createElement(practice ? 'a' : 'abbr');
+  tag.className = 'edition-tag';
+  tag.textContent = name[0];
+  tag.title = name;
+  tag.setAttribute('aria-label', name);
+  if (current) tag.setAttribute('aria-current', 'true');
+  if (practice) tag.href = '?size=' + size + '&mode=practice';
+  tag.dataset.size = size;
+  $('sizeTags').append(tag);
+}
+const round = { size: category };
+if (practice) {
+  round.practiceId = history.state?.practiceId ?? newId();
+  history.replaceState({ ...history.state, practiceId: round.practiceId }, '');
+}
+const newPractice = $('newPractice');
+let puzzle, game, won = false, busy = false, noticeTimer;
 let lineFilter = null, clockStart = null;
 let pendingPlacement = null;
 const cellEls=[];
@@ -45,7 +66,7 @@ function checkpoint() {
   const elapsedMs = Math.floor(elapsedNow());
   if (elapsedMs <= lastCheckpoint) return;
   lastCheckpoint = elapsedMs;
-  post('time', { day, size: category, elapsedMs }, true).catch(() => { lastCheckpoint = 0; });
+  post('time', { ...round, elapsedMs }, true).catch(() => { lastCheckpoint = 0; });
 }
 function acceptSnapshot(snapshot) {
   const localTime = game ? elapsedNow() : 0;
@@ -136,11 +157,12 @@ function drawBoard(){
   highlightSelection();
 }
 function buildBank(){
-  bank.replaceChildren(removeWord);
+  const actions=$('bankActions');
+  bank.replaceChildren(actions);
   for(const w of puzzle.bank){
     const el=document.createElement('button');el.type='button';el.dataset.word=w;el.className='tile';el.setAttribute('aria-label',w);
     const strip=span('strip','');for(const l of w)strip.append(span('',l));
-    el.append(strip);bank.insertBefore(el,removeWord);
+    el.append(strip);bank.insertBefore(el,actions);
   }
 }
 function render(){
@@ -163,17 +185,19 @@ function render(){
     removeWord.title=label;
   }
   $('result').hidden=!won;
-  $('hint').disabled=won;
+  hint.disabled=won||Boolean(entry?.fixed);
+  hint.title=slot===null?'Reveal a random word':'Reveal '+slotDesc(slot);
   $('noMatches').hidden=won||matches?.size!==0;
   return matches?.size??puzzle.bank.length;
 }
 async function play(action, details = {}) {
   if (!game || busy || won) return false;
   busy = true;
+  newPractice.disabled = true;
   board.setAttribute('aria-busy', 'true');
   try {
     const result = await post('action', {
-      day, size: category, revision: game.revision, elapsedMs: Math.floor(elapsedNow()), action, ...details
+      ...round, revision: game.revision, elapsedMs: Math.floor(elapsedNow()), action, ...details
     });
     acceptSnapshot(result.game);
     notice('');
@@ -187,6 +211,7 @@ async function play(action, details = {}) {
     return false;
   } finally {
     busy = false;
+    newPractice.disabled = false;
     board.removeAttribute('aria-busy');
   }
 }
@@ -228,7 +253,7 @@ document.addEventListener('click',e=>{
   if(!lineFilter||won||howTo.open||finish.open)return;
   if(e.clientY>=board.getBoundingClientRect().bottom&&e.target.matches('#bank, #noMatches, .top, main, body, html'))clearSelection();
 });
-$('hint').addEventListener('click', () => play('hint'));
+hint.addEventListener('click', () => play('hint', {slot:selectedSlot()}));
 $('result').addEventListener('click',showFinish);
 $('closeFinish').addEventListener('click',()=>finish.close());
 finish.addEventListener('close',()=>{
@@ -278,34 +303,77 @@ window.addEventListener('pagehide', () => {
 window.addEventListener('pageshow', updateClock);
 setInterval(() => { if (clockStart !== null) checkpoint(); }, 30000);
 
-async function openDaily() {
+async function openPuzzle() {
   const loading = $('loading');
-  loading.textContent = 'Loading today’s puzzle…';
+  loading.textContent = practice ? 'Loading practice puzzle…' : 'Loading today’s puzzle…';
   try {
-    const result = await post('start', { size: category });
-    day = result.day;
-    const rulesVersion = result.board.rulesVersion ?? 1;
-    puzzle = puzzleData({ ...result.board, rulesVersion });
-    if (rulesVersion === 1) {
-      $('repeatRule').textContent = 'This earlier puzzle uses the original rules. Use each word at most once per square and once in the same row or column position across all nine squares.';
-    }
-    acceptSnapshot(result.game);
-    const edition = names[category] + ' #' + puzzleNumber(result.board.bank);
-    $('edition').textContent = edition;
-    document.title = edition + ' · Triple Cross';
-    buildBoard();
-    buildBank();
-    render();
+    const result = await post('start', practice ? { ...round, previousPracticeId: history.state?.previousPracticeId } : round);
+    if (!practice) round.day = result.day;
+    showPuzzle(result);
     loading.hidden = true;
-    if (won) showFinish();
   } catch {
-    loading.textContent = 'Today’s puzzle could not be loaded. ';
+    loading.textContent = 'The puzzle could not be loaded. ';
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.textContent = 'Try again';
-    retry.addEventListener('click', openDaily, { once: true });
+    retry.addEventListener('click', openPuzzle, { once: true });
     loading.append(retry);
   }
 }
+function showPuzzle(result) {
+  const rulesVersion = result.board.rulesVersion ?? 1;
+  puzzle = puzzleData({ ...result.board, rulesVersion });
+  game = null;
+  lineFilter = null;
+  lastCheckpoint = 0;
+  acceptSnapshot(result.game);
+  const edition = (practice ? 'Practice #' : '#') + puzzleNumber(result.board.bank);
+  $('edition').textContent = edition;
+  newPractice.hidden = !practice;
+  document.title = names[round.size] + ' ' + edition + ' · Triple Cross';
+  buildBoard();
+  buildBank();
+  render();
+  if (won) showFinish();
+}
+
+async function changePractice(size, control) {
+  if (!practice || !game || busy) return;
+  busy = true;
+  newPractice.disabled = true;
+  control.setAttribute('aria-busy', 'true');
+  try {
+    const practiceId = newId();
+    const result = await post('start', { size, practiceId, previousPracticeId: round.practiceId });
+    checkpoint();
+    const url = new URL(location.href);
+    url.searchParams.set('size', size);
+    history.replaceState({ ...history.state, practiceId }, '', url);
+    round.practiceId = practiceId;
+    round.size = size;
+    for (const tag of $('sizeTags').children) {
+      if (Number(tag.dataset.size) === size) tag.setAttribute('aria-current', 'true');
+      else tag.removeAttribute('aria-current');
+    }
+    if (finish.open) finish.close();
+    notice('');
+    showPuzzle(result);
+    announce(names[size] + ' ' + $('edition').textContent);
+  } catch {
+    notice('Could not get a new puzzle. Try again.');
+  } finally {
+    control.removeAttribute('aria-busy');
+    newPractice.disabled = false;
+    busy = false;
+  }
+}
+newPractice.addEventListener('click', () => changePractice(round.size, newPractice));
+$('sizeTags').addEventListener('click', event => {
+  const tag = event.target.closest('a');
+  if (!tag || !game || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const size = Number(tag.dataset.size);
+  if (size !== round.size) changePractice(size, tag);
+});
 visit('play').catch(() => {});
-openDaily();
+openPuzzle();

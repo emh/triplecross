@@ -4,7 +4,7 @@ const base = local ? location.origin : workerOrigin;
 
 const key = 'triple-cross.visitor.v1';
 let credential;
-function newId() {
+export function newId() {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;

@@ -3,7 +3,6 @@ import { assignedPuzzle } from './calendar.mjs';
 
 const sizes = [2, 3, 4, 5];
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
-const gameKey = 'visitor_id=? AND day=? AND size=?';
 const json = (value, status = 200) => Response.json(value, { status });
 
 async function visitorId(token) {
@@ -26,6 +25,27 @@ function snapshot(row, puzzle) {
   };
 }
 
+async function startPractice(db, key, today, startDay, previousPracticeId) {
+  const [visitor, practiceId, size] = key;
+  const savedBoard = db.prepare(`SELECT board FROM practice_games g JOIN puzzles p ON p.id=g.puzzle_id
+    WHERE g.visitor_id=? AND g.practice_id=? AND g.size=?`).bind(...key);
+  let board = await savedBoard.first('board');
+  if (!board) {
+    await assignedPuzzle(db, today, size, startDay);
+    const chosen = await db.prepare(`SELECT id, board FROM puzzles WHERE id=(
+      SELECT id FROM eligible_daily_puzzles WHERE size=?
+      AND id != (SELECT puzzle_id FROM daily_puzzles WHERE day=? AND size=?)
+      AND id NOT IN (SELECT puzzle_id FROM practice_games WHERE visitor_id=? AND practice_id=? AND size=?)
+      ORDER BY random() LIMIT 1)`).bind(size, today, size, visitor, previousPracticeId ?? null, size).first();
+    if (!chosen) return null;
+    const state = emptyGame(puzzleData(JSON.parse(chosen.board)));
+    await db.prepare(`INSERT OR IGNORE INTO practice_games (visitor_id,practice_id,size,puzzle_id,state)
+      VALUES (?,?,?,?,?)`).bind(visitor, practiceId, size, chosen.id, JSON.stringify(state)).run();
+    board = await savedBoard.first('board');
+  }
+  return JSON.parse(board);
+}
+
 async function api(request, env, path) {
   if (request.method !== 'POST') return json({ error: 'Use POST.' }, 405);
   const token = request.headers.get('Authorization')?.replace(/^Bearer /, '');
@@ -44,31 +64,50 @@ async function api(request, env, path) {
       .bind(visitor, data.id, data.page, referrerHost(data.referrer)).run();
     const { results } = await db.prepare('SELECT size, completed_at IS NOT NULL AS complete FROM games WHERE visitor_id=? AND day=?')
       .bind(visitor, today).all();
+    if (data.page === 'home') {
+      const previews = await Promise.all(sizes.map(async size => {
+        const board = await assignedPuzzle(db, today, size, env.CALENDAR_START);
+        return [size, { letters: board.rows[0].length, squares: board.gridSide ?? 3,
+          clues: board.clues.map(([box, role]) => [box, role]) }];
+      }));
+      return json({ day: today, games: results, previews: Object.fromEntries(previews) });
+    }
     return json({ day: today, games: results });
   }
   if (!sizes.includes(data.size)) return json({ error: 'Choose a valid puzzle size.' }, 400);
   const starting = path === '/api/start';
+  const practice = data.practiceId !== undefined;
+  if (practice && !uuid.test(data.practiceId)) return json({ error: 'Invalid practice round.' }, 400);
+  if (data.previousPracticeId !== undefined && !uuid.test(data.previousPracticeId)) return json({ error: 'Invalid previous practice round.' }, 400);
   const day = starting ? today : data.day;
-  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return json({ error: 'Invalid game date.' }, 400);
-  const key = [visitor, day, data.size];
-  const read = db.prepare('SELECT * FROM games WHERE ' + gameKey).bind(...key);
+  if (!practice && (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day))) return json({ error: 'Invalid game date.' }, 400);
+  const table = practice ? 'practice_games' : 'games';
+  const gameKey = practice ? 'visitor_id=? AND practice_id=? AND size=?' : 'visitor_id=? AND day=? AND size=?';
+  const key = [visitor, practice ? data.practiceId : day, data.size];
+  const read = db.prepare(`SELECT * FROM ${table} WHERE ${gameKey}`).bind(...key);
   if (starting) {
-    const raw = await assignedPuzzle(db, day, data.size, env.CALENDAR_START);
+    const raw = practice ? await startPractice(db, key, today, env.CALENDAR_START, data.previousPracticeId)
+      : await assignedPuzzle(db, day, data.size, env.CALENDAR_START);
+    if (!raw) return json({ error: 'No practice puzzles available.' }, 404);
     const puzzle = puzzleData(raw);
-    await db.prepare('INSERT OR IGNORE INTO games (visitor_id,day,size,state) VALUES (?,?,?,?)')
-      .bind(...key, JSON.stringify(emptyGame(puzzle))).run();
+    if (!practice) {
+      await db.prepare('INSERT OR IGNORE INTO games (visitor_id,day,size,state) VALUES (?,?,?,?)')
+        .bind(...key, JSON.stringify(emptyGame(puzzle))).run();
+    }
     return json({ day, board: { size: puzzle.size, ...(raw.gridSide ? { gridSide: raw.gridSide } : {}), rulesVersion: raw.rulesVersion, bank: raw.bank, clues: raw.clues }, game: snapshot(await read.first(), puzzle) });
   }
   const elapsed = data.elapsedMs;
   if (!Number.isSafeInteger(elapsed) || elapsed < 0) return json({ error: 'Invalid elapsed time.' }, 400);
   if (path === '/api/time') {
-    await db.prepare('UPDATE games SET elapsed_ms=MAX(elapsed_ms,?) WHERE ' + gameKey + ' AND completed_at IS NULL')
+    await db.prepare(`UPDATE ${table} SET elapsed_ms=MAX(elapsed_ms,?) WHERE ${gameKey} AND completed_at IS NULL`)
       .bind(elapsed, ...key).run();
     return json({ ok: true });
   }
   const row = await read.first();
   if (!row) return json({ error: 'Game not found.' }, 404);
-  const puzzle = puzzleData(await assignedPuzzle(db, day, data.size, env.CALENDAR_START));
+  const raw = practice ? JSON.parse(await db.prepare('SELECT board FROM puzzles WHERE id=?').bind(row.puzzle_id).first('board'))
+    : await assignedPuzzle(db, day, data.size, env.CALENDAR_START);
+  const puzzle = puzzleData(raw);
   const current = () => json({ game: snapshot(row, puzzle), refreshed: true });
   if (row.completed_at || row.revision !== data.revision) return current();
   const state = JSON.parse(row.state);
@@ -83,13 +122,15 @@ async function api(request, env, path) {
       if (!validSlot || !remove(puzzle, state, slot)) error = 'Choose a word you placed.';
       break;
     case 'hint':
-      if (addHint(puzzle, state) === null) error = 'Remove a placed word to make room for a hint.';
+      if (slot != null && !validSlot) error = 'Choose a valid line.';
+      else if (slot != null && (puzzle.given[slot] || state.hints.includes(slot))) error = 'This word is fixed.';
+      else if (addHint(puzzle, state, Math.random, slot) === null) error = 'Remove a conflicting word to make room for the hint.';
       break;
     default: error = 'Unknown move.';
   }
   if (error) return json({ error }, 422);
   const won = completed(puzzle, state);
-  const update = await db.prepare(`UPDATE games SET state=?, moves=?, hints=?, elapsed_ms=MAX(elapsed_ms,?),
+  const update = await db.prepare(`UPDATE ${table} SET state=?, moves=?, hints=?, elapsed_ms=MAX(elapsed_ms,?),
     completed_at=CASE WHEN ? THEN CURRENT_TIMESTAMP END, revision=revision+1
     WHERE ${gameKey} AND revision=? AND completed_at IS NULL`)
     .bind(JSON.stringify(state), state.moves, state.hints.length, elapsed, Number(won), ...key, data.revision).run();

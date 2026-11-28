@@ -116,26 +116,23 @@ export function preferredAxis(p,state,box,n,currentAxis){
   if(rowFilled===colFilled)return currentAxis;
   return rowFilled ? 1 : 0;
 }
-export function addHint(p,state,random=Math.random){
-  const placed=placedLines(p,state);
-  let fewest=Infinity, tied=[];
-  for(const box of p.boxes){
-    const missing=[], incorrect=[];
-    for(const role of p.roles){
-      const slot=box*p.stride+role;
-      const word=effective(p,placed,slot);
-      if(!word)missing.push(slot);
-      else if(word!==p.answer[slot])incorrect.push(slot);
+export function addHint(p,state,random=Math.random,slot=null){
+  if(slot===null){
+    const placed=placedLines(p,state), missing=[], incorrect=[];
+    for(let s=0;s<p.answer.length;s++){
+      const word=effective(p,placed,s);
+      if(word===p.answer[s] || fixedWord(p,state,s))continue;
+      if(!placementCheck(p,state,s)(p.answer[s]))continue;
+      if(word)incorrect.push(s);
+      else missing.push(s);
     }
-    const filled=p.stride-missing.length;
-    const targets=[...missing,...incorrect].filter(s=>!fixedWord(p,state,s)&&placementCheck(p,state,s)(p.answer[s]));
-    if(!targets.length||filled>fewest)continue;
-    if(filled<fewest){fewest=filled;tied=[];}
-    tied.push(targets);
+    const targets=missing.length?missing:incorrect;
+    if(!targets.length)return null;
+    slot=targets[Math.floor(random()*targets.length)];
+  }else{
+    if(!Number.isInteger(slot)||slot<0||slot>=p.answer.length||fixedWord(p,state,slot))return null;
+    if(!placementCheck(p,state,slot)(p.answer[slot]))return null;
   }
-  if(!tied.length)return null;
-  const targets=tied[Math.floor(random()*tied.length)];
-  const slot=targets[Math.floor(random()*targets.length)];
   state.mine[slot]=null;
   state.hints.push(slot);
   return slot;

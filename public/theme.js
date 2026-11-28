@@ -3,20 +3,26 @@
   const system = window.matchMedia('(prefers-color-scheme: dark)');
   const root = document.documentElement;
   const themeColor = document.querySelector('meta[name="theme-color"]');
-  let preference;
+  let preference = 'system';
+  const nextMode = { system: 'light', light: 'dark', dark: 'system' };
   let toggle;
 
   function loadPreference() {
-    try { preference = localStorage.getItem(key); } catch { /* Use the in-memory choice. */ }
+    try {
+      const saved = localStorage.getItem(key);
+      preference = saved === 'light' || saved === 'dark' ? saved : 'system';
+    } catch { /* Use the in-memory choice. */ }
   }
 
   function applyTheme() {
-    const dark = preference === 'dark' || (preference !== 'light' && system.matches);
+    const dark = preference === 'dark' || (preference === 'system' && system.matches);
     root.dataset.theme = dark ? 'dark' : 'light';
+    root.dataset.themeMode = preference;
     themeColor.content = dark ? '#17191d' : '#ffffff';
     if (toggle) {
-      toggle.setAttribute('aria-pressed', String(dark));
-      toggle.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+      const label = preference[0].toUpperCase() + preference.slice(1) + ' theme. Switch to ' + nextMode[preference] + ' theme.';
+      toggle.title = label;
+      toggle.setAttribute('aria-label', label);
     }
   }
 
@@ -36,8 +42,8 @@
     if (!toggle) return;
     applyTheme();
     toggle.addEventListener('click', () => {
-      preference = root.dataset.theme === 'dark' ? 'light' : 'dark';
-      try { localStorage.setItem(key, preference); } catch { /* The toggle still works in this tab. */ }
+      preference = nextMode[preference];
+      try { localStorage.setItem(key, preference); } catch { /* The choice still applies in this tab. */ }
       applyTheme();
     });
   });

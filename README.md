@@ -33,6 +33,8 @@ The Worker uses its UTC date. Each size has an independently seeded shuffle of t
 
 An open board stays on its original date through midnight. Opening a size from the landing page starts the current edition. An anonymous browser credential in local storage restores that browser’s progress. D1 stores the credential’s digest. Clearing site data starts a new identity. Reopening a completed round shows its original result.
 
+Practice opens a random Small puzzle from the homepage. The size tags switch between Tiny, Small, Medium, and Large. The recycle button draws another puzzle of the selected size, excluding the current board and today's daily board. Reloading the practice page resumes that round. Practice progress and results are stored separately from daily games.
+
 Each page load produces one visit. A successful start creates at most one game per browser, UTC puzzle date, and size. The game stores its start and completion timestamps, successful word placements (moves), hints, and active time. As in the prototype, removing a word does not cost a move. Time pauses while the page is hidden or help is open. The browser reports it on actions, periodically, and when leaving the page. Closing the browser abruptly can lose time since the last checkpoint. Distinct visitors count browser identities.
 
 ## Launch

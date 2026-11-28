@@ -18,5 +18,8 @@
   padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer;
 }
 #themeToggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
-#themeToggle .sun, #themeToggle[aria-pressed="true"] .moon { display: none }
-#themeToggle[aria-pressed="true"] .sun { display: inline }
+#themeToggle svg > * { display: none }
+:root:not([data-theme-mode]) #themeToggle .monitor,
+:root[data-theme-mode="system"] #themeToggle .monitor,
+:root[data-theme-mode="light"] #themeToggle .sun,
+:root[data-theme-mode="dark"] #themeToggle .moon { display: inline }
