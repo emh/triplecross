@@ -73,6 +73,8 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   await migrate('0004_retire_testing_editions.sql');
   await migrate('0005_tiny_editions.sql');
   await migrate('0006_practice_games.sql');
+  await migrate('0007_practice_activity_indexes.sql');
+  await migrate('0008_analytics_day_cache.sql');
   assert.deepEqual((await db.prepare('SELECT day,size,puzzle_id FROM daily_puzzles').all()).results,
     [{ day: '2026-01-02', size: 4, puzzle_id: '4-0' }]);
   assert.deepEqual((await db.prepare('SELECT day,size FROM games').all()).results, [{ day: '2026-01-02', size: 4 }]);
