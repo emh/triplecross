@@ -92,21 +92,26 @@ function formatTime(ms){
   const pad=n=>String(n).padStart(2,'0');
   return (hours?hours+':'+pad(minutes):String(minutes))+':'+pad(seconds%60);
 }
-function showFinish(){
-  if(!won||finish.open)return;
+function renderResults(){
+  finish.hidden = !won;
+  if (!won) return;
+  const edition = names[round.size] + ' #' + puzzleNumber(puzzle.bank);
+  const moves = game.moves, hints = game.hints.length;
+  $('shareText').value = `I finished Triple Cross ${edition.toLowerCase()} in ${moves} ${moves === 1 ? 'move' : 'moves'} with ${hints} ${hints === 1 ? 'hint' : 'hints'}`;
+  $('shareText').hidden = true;
+  $('shareStatus').textContent = '';
   $('finish-time').textContent=formatTime(game.elapsedMs);
   $('finish-hints').textContent=String(game.hints.length);
   $('finish-moves').textContent=String(game.moves);
-  finish.showModal();
 }
 function notice(s){
   clearTimeout(noticeTimer);const el=$('notice');el.textContent=s;el.hidden=!s;
   if(s){announce(s);noticeTimer=setTimeout(()=>el.hidden=true,1800);}
 }
 function slotDesc(s){return 'box '+(1+puzzle.boxOf(s))+', '+puzzle.names[s%puzzle.stride];}
-function selectedSlot(){
-  if(!lineFilter)return null;
-  const {box,n,axis}=lineFilter;
+function selectedSlot(selection=lineFilter){
+  if(!selection)return null;
+  const {box,n,axis}=selection;
   return puzzle.roleAt(box,Math.floor(n/puzzle.size),n%puzzle.size,axis);
 }
 function selectedWord(){
@@ -122,11 +127,10 @@ function clearSelection(){
 function selectLine(cell, {activate=true}={}){
   let axis=lineFilter?.axis??0;
   const repeated=activate && lineFilter?.box===cell.box && lineFilter.n===cell.n;
-  if(repeated){
-    if(lineFilter.swapped)return clearSelection();
-    axis=1-axis;
-  }else if(activate){
-    axis=preferredAxis(puzzle,game,cell.box,cell.n,axis);
+  if(repeated && lineFilter.swapped)return clearSelection();
+  if(activate){
+    const onSelectedLine=selectedSlot({...cell,axis})===selectedSlot();
+    axis=onSelectedLine ? 1-axis : preferredAxis(puzzle,game,cell.box,cell.n,axis);
   }
   const scrollBefore=lineFilter?.scrollBefore??wordListScroller().scrollTop;
   lineFilter={...cell,axis,swapped:repeated,scrollBefore};
@@ -191,7 +195,7 @@ function render(){
     removeWord.setAttribute('aria-label',label);
     removeWord.title=label;
   }
-  $('result').hidden=!won;
+  renderResults();
   hint.disabled=won||Boolean(entry?.fixed);
   hint.title=slot===null?'Reveal a random word':'Reveal '+slotDesc(slot);
   $('noMatches').hidden=won||matches?.size!==0;
@@ -225,7 +229,10 @@ async function play(action, details = {}) {
     }
     notice('');
     render();
-    if (won) showFinish();
+    if (won) {
+      announce('Puzzle complete.');
+      $('shareResult').focus();
+    }
     else if (refreshed) notice('Board updated from your saved game.');
     else announce(action === 'hint' ? 'Hint added.' : action === 'remove' ? 'Word removed.' : details.word + ' placed.');
     return true;
@@ -273,18 +280,34 @@ async function removeSelectedWord(){
 }
 removeWord.addEventListener('click',removeSelectedWord);
 document.addEventListener('click',e=>{
-  if(!lineFilter||won||howTo.open||finish.open)return;
+  if(!lineFilter||won||howTo.open)return;
   if(e.clientY>=board.getBoundingClientRect().bottom&&e.target.matches('#bank, #noMatches, .top, main, body, html'))clearSelection();
 });
 hint.addEventListener('click', () => play('hint', {slot:selectedSlot()}));
-$('result').addEventListener('click',showFinish);
-$('closeFinish').addEventListener('click',()=>finish.close());
-finish.addEventListener('close',()=>{
-  if(won)$('result').focus({preventScroll:true});
+$('shareResult').addEventListener('click', async () => {
+  const field = $('shareText'), status = $('shareStatus');
+  const text = field.value;
+  try {
+    if (navigator.share && (!navigator.canShare || navigator.canShare({ text }))) {
+      await navigator.share({ text });
+      return;
+    }
+  } catch (error) {
+    if (error.name === 'AbortError') return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    status.textContent = 'Result copied to clipboard.';
+  } catch {
+    status.textContent = 'Select and copy your result.';
+    field.hidden = false;
+    field.focus();
+    field.select();
+  }
 });
 
 document.addEventListener('keydown',e=>{
-  if(!game||busy||won||howTo.open||finish.open||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(!game||busy||won||howTo.open||e.altKey||e.ctrlKey||e.metaKey)return;
   if(e.key==='Escape'&&lineFilter){
     clearSelection();board.focus({preventScroll:true});return;
   }
@@ -335,7 +358,6 @@ async function openPuzzle() {
       const saved = history.state?.tutorial;
       guide = createGuide(saved?.step);
       document.querySelector('main').dataset.mode = 'tutorial';
-      $('finishTitle').textContent = 'You solved it!';
       $('tutorialCongrats').hidden = false;
       $('tutorialLink').hidden = true;
       showPuzzle({
@@ -371,7 +393,6 @@ function showPuzzle(result, selection = null) {
   buildBoard();
   buildBank();
   render();
-  if (won) showFinish();
 }
 
 async function changePractice(size, control) {
@@ -392,7 +413,6 @@ async function changePractice(size, control) {
       if (Number(tag.dataset.size) === size) tag.setAttribute('aria-current', 'true');
       else tag.removeAttribute('aria-current');
     }
-    if (finish.open) finish.close();
     notice('');
     showPuzzle(result);
     announce(names[size] + ' ' + $('edition').textContent);
