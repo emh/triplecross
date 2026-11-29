@@ -25,21 +25,22 @@ export async function historyPage(db, visitor, end, start, today) {
   let { results } = await query.all();
   if (results.length < days.length * sizes.length) {
     // Pin previously unopened editions using the same ordered catalog as assignedPuzzle.
-    const catalog = await db.prepare('SELECT id,size FROM eligible_daily_puzzles ORDER BY id').all();
+    const counts = await db.prepare(`SELECT value AS size,
+      (SELECT MAX(slot)+1 FROM puzzle_catalog WHERE size=value) AS count FROM json_each(?)`)
+      .bind(JSON.stringify(sizes)).all();
     const existing = new Set(results.map(row => row.day + '/' + row.size));
     const missing = [];
-    for (const size of sizes) {
-      const ids = catalog.results.filter(row => row.size === size);
+    for (const { size, count } of counts.results) {
       for (const day of days) {
         if (!existing.has(day + '/' + size)) {
-          const index = dailyIndex(day, size, ids.length, start);
-          missing.push([day, size, ids[index].id]);
+          missing.push([day, size, dailyIndex(day, size, count, start)]);
         }
       }
     }
     await db.prepare(`INSERT OR IGNORE INTO daily_puzzles(day,size,puzzle_id)
-      SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]')
-      FROM json_each(?)`).bind(JSON.stringify(missing)).run();
+      SELECT json_extract(value,'$[0]'),c.size,c.puzzle_id FROM json_each(?)
+      JOIN puzzle_catalog c ON c.size=json_extract(value,'$[1]') AND c.slot=json_extract(value,'$[2]')`)
+      .bind(JSON.stringify(missing)).run();
     ({ results } = await query.all());
   }
   return {

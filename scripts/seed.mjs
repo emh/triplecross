@@ -20,5 +20,7 @@ for (const file of ['puzzles-tiny.json', 'puzzles.json', 'puzzles-4.json', 'puzz
 }
 const output = new URL('../.local/', import.meta.url);
 mkdirSync(output, { recursive: true });
-writeFileSync(new URL('puzzles.sql', output), statements.join('\n') + '\n');
+// The library is append-only. Publish all new ranks in one statement after the import.
+const refreshCatalog = readFileSync(new URL('../server/refresh-catalog.sql', import.meta.url), 'utf8');
+writeFileSync(new URL('puzzles.sql', output), [...statements, refreshCatalog].join('\n') + '\n');
 console.log(`Prepared ${statements.length} puzzles.`);

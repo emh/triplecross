@@ -18,17 +18,26 @@ export function dailyIndex(day, size, count, startDay) {
   return order[position];
 }
 
-export async function assignedPuzzle(db, day, size, startDay) {
-  const lookup = db.prepare(
-    'SELECT p.board FROM daily_puzzles d JOIN puzzles p ON p.id=d.puzzle_id WHERE d.day=? AND d.size=?'
-  ).bind(day, size);
-  let board = await lookup.first('board');
-  if (!board) {
-    const count = await db.prepare('SELECT COUNT(*) AS n FROM eligible_daily_puzzles WHERE size=?').bind(size).first('n');
+async function readAssignment(db, lookup, field, day, size, startDay) {
+  let result = await lookup.first(field);
+  if (!result) {
+    const count = await db.prepare('SELECT MAX(slot)+1 AS n FROM puzzle_catalog WHERE size=?').bind(size).first('n');
     const index = dailyIndex(day, size, count, startDay);
     await db.prepare(`INSERT OR IGNORE INTO daily_puzzles (day,size,puzzle_id)
-      SELECT ?,size,id FROM eligible_daily_puzzles WHERE size=? ORDER BY id LIMIT 1 OFFSET ?`).bind(day, size, index).run();
-    board = await lookup.first('board');
+      SELECT ?,size,puzzle_id FROM puzzle_catalog WHERE size=? AND slot=?`).bind(day, size, index).run();
+    result = await lookup.first(field);
   }
+  return result;
+}
+
+export function assignedPuzzleId(db, day, size, startDay) {
+  const lookup = db.prepare('SELECT puzzle_id FROM daily_puzzles WHERE day=? AND size=?').bind(day, size);
+  return readAssignment(db, lookup, 'puzzle_id', day, size, startDay);
+}
+
+export async function assignedPuzzle(db, day, size, startDay) {
+  const lookup = db.prepare('SELECT board FROM daily_puzzles d JOIN puzzles p ON p.id=d.puzzle_id WHERE d.day=? AND d.size=?')
+    .bind(day, size);
+  const board = await readAssignment(db, lookup, 'board', day, size, startDay);
   return { rulesVersion: 1, ...JSON.parse(board) };
 }

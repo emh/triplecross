@@ -1,5 +1,6 @@
 import { applyMove, completed, emptyGame, puzzleData } from '../public/model.mjs';
-import { assignedPuzzle } from './calendar.mjs';
+import { assignedPuzzle, assignedPuzzleId } from './calendar.mjs';
+import { practicePuzzleQuery } from './practice.mjs';
 import { historyPage, isArchiveDay } from './history.mjs';
 
 const sizes = [2, 3, 4, 5];
@@ -32,17 +33,13 @@ async function startPractice(db, key, today, startDay, previousPracticeId) {
     WHERE g.visitor_id=? AND g.practice_id=? AND g.size=?`).bind(...key);
   let board = await savedBoard.first('board');
   if (!board) {
-    await assignedPuzzle(db, today, size, startDay);
-    const chosen = await db.prepare(`SELECT id, board FROM puzzles WHERE id=(
-      SELECT id FROM eligible_daily_puzzles WHERE size=?
-      AND id != (SELECT puzzle_id FROM daily_puzzles WHERE day=? AND size=?)
-      AND id NOT IN (SELECT puzzle_id FROM practice_games WHERE visitor_id=? AND practice_id=? AND size=?)
-      ORDER BY random() LIMIT 1)`).bind(size, today, size, visitor, previousPracticeId ?? null, size).first();
+    const dailyId = await assignedPuzzleId(db, today, size, startDay);
+    const chosen = await practicePuzzleQuery(db, size, dailyId, visitor, previousPracticeId).first();
     if (!chosen) return null;
     const state = emptyGame(puzzleData(JSON.parse(chosen.board)));
-    await db.prepare(`INSERT OR IGNORE INTO practice_games (visitor_id,practice_id,size,puzzle_id,state)
+    const inserted = await db.prepare(`INSERT OR IGNORE INTO practice_games (visitor_id,practice_id,size,puzzle_id,state)
       VALUES (?,?,?,?,?)`).bind(visitor, practiceId, size, chosen.id, JSON.stringify(state)).run();
-    board = await savedBoard.first('board');
+    board = inserted.meta.changes ? chosen.board : await savedBoard.first('board');
   }
   return JSON.parse(board);
 }

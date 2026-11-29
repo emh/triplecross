@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { createTestHarness, unstable_splitSqlQuery } from 'wrangler';
 import { assignedPuzzle, dailyIndex } from '../server/calendar.mjs';
+import { practicePuzzleQuery } from '../server/practice.mjs';
 import worker from '../server/worker.mjs';
 import { puzzleNumber } from '../public/model.mjs';
 
@@ -75,6 +76,9 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   await migrate('0006_practice_games.sql');
   await migrate('0007_practice_activity_indexes.sql');
   await migrate('0008_analytics_day_cache.sql');
+  const [tinyBoard] = JSON.parse(await readFile(new URL('../server/puzzles/puzzles-tiny.json', import.meta.url)));
+  await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('tiny', 3, JSON.stringify(tinyBoard)).run();
+  await migrate('0009_puzzle_catalog.sql');
   assert.deepEqual((await db.prepare('SELECT day,size,puzzle_id FROM daily_puzzles').all()).results,
     [{ day: '2026-01-02', size: 4, puzzle_id: '4-0' }]);
   assert.deepEqual((await db.prepare('SELECT day,size FROM games').all()).results, [{ day: '2026-01-02', size: 4 }]);
@@ -84,8 +88,6 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
     assert.equal(new Set(replacement.clues.map(([box]) => box)).size, 9);
   }
   await db.prepare("DELETE FROM games WHERE visitor_id='tester'").run();
-  const [tinyBoard] = JSON.parse(await readFile(new URL('../server/puzzles/puzzles-tiny.json', import.meta.url)));
-  await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('tiny', 3, JSON.stringify(tinyBoard)).run();
   const visit = { id: crypto.randomUUID(), page: 'home', referrer: 'https://example.org/private/search' };
   const [home, concurrentHome] = await Promise.all([post('visit', visit), post('visit', visit)]);
   assert.deepEqual(home.previews, concurrentHome.previews);
@@ -162,6 +164,8 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   assert.deepEqual((await start()).game, game);
   assert((await post('visit', visit)).games.some(g => g.size === 2 && g.complete));
   const practice = { size: 3, practiceId: crypto.randomUUID() };
+  // Tiny has a single catalog entry, already used by today's edition.
+  assert.equal((await send('start', { ...practice, size: 2 })).status, 404);
   const [first, retry] = await Promise.all([post('start', practice), post('start', practice)]);
   assert.deepEqual(first, retry);
   assert.notDeepEqual(first.board.bank, a.board.bank);
@@ -223,4 +227,26 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('extra', 3, JSON.stringify(raw)).run();
   assert.deepEqual(await assignedPuzzle(db, a.day, 3, '2026-11-27'), raw);
   assert.equal((await server.fetch('/api/start', { method: 'OPTIONS', headers: { Origin: 'https://unrelated.example' } })).status, 403);
+
+  await t.test('practice draws skip both exclusions by index after a library import', async () => {
+    const pack = await readFile(new URL('../server/puzzles/puzzles.json', import.meta.url), 'utf8');
+    await db.prepare("INSERT INTO puzzles SELECT 'pack-' || key,3,value FROM json_each(?)").bind(pack).run();
+    const refresh = db.prepare(await readFile(new URL('../server/refresh-catalog.sql', import.meta.url), 'utf8'));
+    await refresh.run();
+    assert.equal((await refresh.run()).meta.changes, 0);
+    const ids = (await db.prepare('SELECT id FROM eligible_daily_puzzles WHERE size=3 ORDER BY id').all()).results.map(row => row.id);
+    assert.ok(ids.length >= 750);
+    const previous = ids[300];
+    await db.prepare("INSERT INTO practice_games(visitor_id,practice_id,size,puzzle_id,state) VALUES ('tester','previous',3,?,'{}')")
+      .bind(previous).run();
+    // Exercise separate, adjacent and coincident exclusions, plus both ends of the catalog.
+    for (const daily of [ids[0], ids[299], previous, ids.at(-1)]) {
+      const available = ids.filter(id => id !== daily && id !== previous);
+      for (const rank of [0, 298, 299, 300, available.length - 1]) {
+        const { results, meta } = await practicePuzzleQuery(db, 3, daily, 'tester', 'previous', (rank + 0.5) / available.length).all();
+        assert.equal(results[0].id, available[rank]);
+        assert.ok(meta.rows_read < 40, `Practice selection read ${meta.rows_read} rows`);
+      }
+    }
+  });
 });
