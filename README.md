@@ -46,3 +46,5 @@ Set the repository Actions variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLA
 The public frontend lives at `https://emh.io/triplecross/` and the API at `https://triple-cross.emh.workers.dev`. Local development continues to use the same-origin API and local D1 database.
 
 The reporting queries are in `server/stats.sql`. Use the same file with `wrangler d1 execute DB --remote` for production. A future owner dashboard can read this database through a separate D1 binding, as it does for Shooting Blanks.
+
+The private [analytics overview](https://analytics.emh.workers.dev/) and [Triple Cross report](https://analytics.emh.workers.dev/triplecross) read this game's D1 database through the shared analytics Worker in the Anagramish repository. Choose a UTC activity date to see visits, visitors, and daily and practice starts and completions by size and puzzle number. Edition dates identify archived daily puzzles. Average moves, hints, and active playing time use rounds completed on the selected day. Tutorial gameplay is local, so its page loads count toward traffic and its moves are outside the round statistics.
