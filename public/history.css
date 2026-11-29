@@ -1,0 +1,18 @@
+.history { padding-block: 2rem 3rem }
+.history h1 { margin-bottom: 1.5rem; font-size: clamp(2.2rem,5vw,3.8rem) }
+.history table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums }
+.history th, .history td { padding: .85rem .65rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--divider) }
+.history thead th { border-bottom: 2px solid var(--grid) }
+.history td > * { display: block }
+.history time { display: block }
+.history .number { font-weight: 650 }
+.history .stat { color: var(--secondary); font-size: .9em }
+.history td a { width: fit-content; margin-top: .4rem; text-underline-offset: .15em }
+.history-pages { display: flex; justify-content: space-between; margin-top: 1.5rem }
+#older { margin-inline-start: auto }
+#retry { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid currentColor; padding: .4rem 1rem; cursor: pointer }
+@media(max-width:650px) {
+  .history.wrap { width: calc(100% - 16px) }
+  .history table { font-size: clamp(.75rem,3vw,.95rem) }
+  .history th,.history td { padding: .65rem .15rem }
+}

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { createTestHarness, unstable_splitSqlQuery } from 'wrangler';
 import { assignedPuzzle, dailyIndex } from '../server/calendar.mjs';
 import worker from '../server/worker.mjs';
+import { puzzleNumber } from '../public/model.mjs';
 
 test('the Pages origin can make authenticated cross-origin requests to the Worker', async () => {
   const origin = 'https://player.example';
@@ -175,6 +176,47 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   assert.notDeepEqual(nextPractice.board.bank, a.board.bank);
   assert.deepEqual((await start()).game, game);
   assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM practice_games').first('n'), 2);
+  // A multi-page archive includes days without prior assignments and never starts games by listing them.
+  const shifted = offset => new Date(Date.parse(a.day) + offset * 86400000).toISOString().slice(0, 10);
+  const archiveEnv = { DB: db, CALENDAR_START: shifted(-34) };
+  async function archiveCall(path, data, key = token) {
+    return worker.fetch(new Request('https://api.example/api/' + path, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: JSON.stringify(data)
+    }), archiveEnv);
+  }
+  const startsBefore = await db.prepare('SELECT COUNT(*) FROM games').first('COUNT(*)');
+  const history = await (await archiveCall('history', {})).json();
+  assert.equal(history.entries.length, 30 * 4);
+  assert.equal(history.newer, null);
+  assert.equal(history.older, shifted(-30));
+  assert.deepEqual(history.entries.slice(0, 4).map(e => [e.day, e.size]), [2,3,4,5].map(size => [a.day, size]));
+  assert.deepEqual(history.entries[1], {
+    day: a.day, size: 3, number: puzzleNumber(a.board.bank),
+    game: { complete: true, moves: game.moves, hints: game.hints.length, elapsedMs: game.elapsedMs }
+  });
+  const previous = await (await archiveCall('history', { end: history.older }, other)).json();
+  assert.equal(previous.entries.length, 5 * 4);
+  assert.equal(previous.entries.at(-1).day, archiveEnv.CALENDAR_START);
+  assert.equal(previous.older, null);
+  assert.equal(previous.newer, a.day);
+  assert.ok(previous.entries.every(e => !e.game));
+  const personal = await (await archiveCall('history', {}, other)).json();
+  assert.equal(personal.entries[1].game.complete, false);
+  assert.equal(await db.prepare('SELECT COUNT(*) FROM games').first('COUNT(*)'), startsBefore);
+  const past = previous.entries[1];
+  const pastRound = { day: past.day, size: past.size };
+  const opened = await (await archiveCall('start', pastRound)).json();
+  assert.equal(opened.day, past.day);
+  assert.equal(puzzleNumber(opened.board.bank), past.number);
+  const action = await archiveCall('action', { ...pastRound, action: 'hint', revision: 0, elapsedMs: 3210 });
+  assert.equal(action.status, 200);
+  const updated = await (await archiveCall('history', { end: history.older })).json();
+  assert.deepEqual(updated.entries[1].game, { complete: false, elapsedMs: 3210, moves: 0, hints: 1 });
+  assert.deepEqual((await start()).game, game);
+  for (const day of [shifted(1), shifted(-35), 'invalid']) {
+    assert.equal((await archiveCall('start', { size: 2, day })).status, 400);
+    assert.equal((await archiveCall('history', { end: day })).status, 400);
+  }
   // Catalog growth must never change a puzzle people have already started.
   await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('extra', 3, JSON.stringify(raw)).run();
   assert.deepEqual(await assignedPuzzle(db, a.day, 3, '2026-11-27'), raw);

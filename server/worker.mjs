@@ -1,5 +1,6 @@
 import { applyMove, completed, emptyGame, puzzleData } from '../public/model.mjs';
 import { assignedPuzzle } from './calendar.mjs';
+import { historyPage, isArchiveDay } from './history.mjs';
 
 const sizes = [2, 3, 4, 5];
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
@@ -59,9 +60,10 @@ async function api(request, env, path) {
     await db.prepare('INSERT OR IGNORE INTO visitors (id) VALUES (?)').bind(visitor).run();
   }
   if (path === '/api/visit') {
-    if (!uuid.test(data.id) || !['home', 'play'].includes(data.page)) return json({ error: 'Invalid visit.' }, 400);
+    if (!uuid.test(data.id) || !['home', 'play', 'history'].includes(data.page)) return json({ error: 'Invalid visit.' }, 400);
     await db.prepare('INSERT OR IGNORE INTO visits (visitor_id,visit_id,page,referrer_host) VALUES (?,?,?,?)')
       .bind(visitor, data.id, data.page, referrerHost(data.referrer)).run();
+    if (data.page === 'history') return json({ day: today });
     const { results } = await db.prepare('SELECT size, completed_at IS NOT NULL AS complete FROM games WHERE visitor_id=? AND day=?')
       .bind(visitor, today).all();
     if (data.page === 'home') {
@@ -74,13 +76,18 @@ async function api(request, env, path) {
     }
     return json({ day: today, games: results });
   }
+  if (path === '/api/history') {
+    const end = data.end ?? today;
+    if (!isArchiveDay(end, env.CALENDAR_START, today)) return json({ error: 'Invalid history date.' }, 400);
+    return json(await historyPage(db, visitor, end, env.CALENDAR_START, today));
+  }
   if (!sizes.includes(data.size)) return json({ error: 'Choose a valid puzzle size.' }, 400);
   const starting = path === '/api/start';
   const practice = data.practiceId !== undefined;
   if (practice && !uuid.test(data.practiceId)) return json({ error: 'Invalid practice round.' }, 400);
   if (data.previousPracticeId !== undefined && !uuid.test(data.previousPracticeId)) return json({ error: 'Invalid previous practice round.' }, 400);
-  const day = starting ? today : data.day;
-  if (!practice && (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day))) return json({ error: 'Invalid game date.' }, 400);
+  const day = starting && (practice || data.day === undefined) ? today : data.day;
+  if (!practice && !isArchiveDay(day, env.CALENDAR_START, today)) return json({ error: 'Invalid game date.' }, 400);
   const table = practice ? 'practice_games' : 'games';
   const gameKey = practice ? 'visitor_id=? AND practice_id=? AND size=?' : 'visitor_id=? AND day=? AND size=?';
   const key = [visitor, practice ? data.practiceId : day, data.size];
@@ -124,7 +131,7 @@ async function api(request, env, path) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!['/api/visit', '/api/start', '/api/action', '/api/time'].includes(url.pathname)) return json({ error: 'Not found.' }, 404);
+    if (!['/api/visit', '/api/start', '/api/action', '/api/time', '/api/history'].includes(url.pathname)) return json({ error: 'Not found.' }, 404);
     const origin = request.headers.get('Origin');
     if (origin && origin !== url.origin && origin !== env.FRONTEND_ORIGIN) return json({ error: 'Origin not allowed.' }, 403);
     const response = request.method === 'OPTIONS' ? new Response(null, { status: 204 }) : await api(request, env, url.pathname);

@@ -208,3 +208,11 @@ export function applyMove(puzzle, state, data) {
   }
   return error;
 }
+
+export function formatTime(ms){
+  const seconds=Math.floor(ms/1000);
+  const hours=Math.floor(seconds/3600);
+  const minutes=Math.floor(seconds/60)%60;
+  const pad=n=>String(n).padStart(2,'0');
+  return (hours?hours+':'+pad(minutes):String(minutes))+':'+pad(seconds%60);
+}

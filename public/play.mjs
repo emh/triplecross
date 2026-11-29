@@ -1,5 +1,5 @@
 import { newId, post, visit } from './api.mjs';
-import {applyMove,completed,emptyGame,puzzleData,puzzleNumber,crossing,matchingWords,preferredAxis} from './model.mjs';
+import {applyMove,completed,emptyGame,formatTime,puzzleData,puzzleNumber,crossing,matchingWords,preferredAxis} from './model.mjs';
 
 const $=id=>document.getElementById(id);
 const board=$('board'), bank=$('bank'), removeWord=$('removeWord'), hint=$('hint');
@@ -24,6 +24,7 @@ for (const [size, name] of Object.entries(names)) {
   $('sizeTags').append(tag);
 }
 const round = { size: category };
+if (!practice && !tutorial && params.has('day')) round.day = params.get('day');
 if (practice) {
   round.practiceId = history.state?.practiceId ?? newId();
   history.replaceState({ ...history.state, practiceId: round.practiceId }, '');
@@ -85,13 +86,6 @@ function acceptSnapshot(snapshot) {
   updateClock();
 }
 function announce(s){$('live').textContent=s;}
-function formatTime(ms){
-  const seconds=Math.floor(ms/1000);
-  const hours=Math.floor(seconds/3600);
-  const minutes=Math.floor(seconds/60)%60;
-  const pad=n=>String(n).padStart(2,'0');
-  return (hours?hours+':'+pad(minutes):String(minutes))+':'+pad(seconds%60);
-}
 function renderResults(){
   finish.hidden = !won;
   if (!won) return;
@@ -351,7 +345,7 @@ setInterval(() => { if (clockStart !== null) checkpoint(); }, 30000);
 
 async function openPuzzle() {
   const loading = $('loading');
-  loading.textContent = practice ? 'Loading practice puzzle…' : 'Loading today’s puzzle…';
+  loading.textContent = practice ? 'Loading practice puzzle…' : 'Loading puzzle…';
   try {
     if (tutorial) {
       const { createGuide, tutorialBoard } = await import('./tutorial.mjs');
@@ -370,6 +364,7 @@ async function openPuzzle() {
       showPuzzle(result);
     }
     loading.hidden = true;
+    if (won && location.hash === '#finish') finish.scrollIntoView({ block: 'nearest' });
   } catch {
     loading.textContent = 'The puzzle could not be loaded. ';
     const retry = document.createElement('button');

@@ -23,3 +23,7 @@
 :root[data-theme-mode="system"] #themeToggle .monitor,
 :root[data-theme-mode="light"] #themeToggle .sun,
 :root[data-theme-mode="dark"] #themeToggle .moon { display: inline }
+
+.home-link{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.home-icon{display:grid;place-items:center;width:36px;height:36px;border:1px solid currentColor}
+.home-link:hover .home-icon,.home-link:focus-visible .home-icon{background:var(--ink);color:var(--paper);border-color:var(--ink)}
