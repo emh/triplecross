@@ -5,6 +5,7 @@ const $=id=>document.getElementById(id);
 const board=$('board'), bank=$('bank'), removeWord=$('removeWord'), hint=$('hint');
 const howTo = $('howTo'), finish = $('finish');
 const names = { 2: 'Tiny', 3: 'Small', 4: 'Medium', 5: 'Large' };
+const sizeTags = { 2: 'XS', 3: 'S', 4: 'M', 5: 'L' };
 const params = new URLSearchParams(location.search);
 const requested = Number(params.get('size'));
 const tutorial = params.get('mode') === 'tutorial';
@@ -15,7 +16,7 @@ for (const [size, name] of Object.entries(names)) {
   if (!practice && !current) continue;
   const tag = document.createElement(practice ? 'a' : 'abbr');
   tag.className = 'edition-tag';
-  tag.textContent = name[0];
+  tag.textContent = sizeTags[size];
   tag.title = name;
   tag.setAttribute('aria-label', name);
   if (current) tag.setAttribute('aria-current', 'true');
@@ -89,12 +90,12 @@ function announce(s){$('live').textContent=s;}
 function renderResults(){
   finish.hidden = !won;
   if (!won) return;
-  const edition = names[round.size] + ' #' + puzzleNumber(puzzle.bank);
+  const time = formatTime(game.elapsedMs);
   const moves = game.moves, hints = game.hints.length;
-  $('shareText').value = `I finished Triple Cross ${edition.toLowerCase()} in ${moves} ${moves === 1 ? 'move' : 'moves'} with ${hints} ${hints === 1 ? 'hint' : 'hints'}`;
+  $('shareText').value = `I finished Triple Cross ${sizeTags[round.size]} in ${time} with ${moves} ${moves === 1 ? 'move' : 'moves'} and ${hints} ${hints === 1 ? 'hint' : 'hints'}.`;
   $('shareText').hidden = true;
   $('shareStatus').textContent = '';
-  $('finish-time').textContent=formatTime(game.elapsedMs);
+  $('finish-time').textContent=time;
   $('finish-hints').textContent=String(game.hints.length);
   $('finish-moves').textContent=String(game.moves);
 }
