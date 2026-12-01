@@ -37,16 +37,13 @@ export function createGuide(savedStep = 0) {
       text = lesson.text;
       selector = lesson.word ? '[data-word="' + lesson.word + '"]' : lesson.action === 'remove' ? '#removeWord' : '#hint';
     } else if (lesson.slot === null) {
-      selector = cellSelector(selection.box, selection.n);
-      text = selection.swapped ? 'Tap the outlined cell once more to clear the selection.'
-        : 'Try clearing the selection. Tap the outlined cell to switch direction, then tap it again to deselect.';
+      text = 'Tap outside the grid to clear the selection.';
     } else {
       const first = lesson.slot === 3;
       const box = first ? 0 : 1, n = first ? 0 : 1;
       selector = cellSelector(box, n);
       if (selection?.box === box && selection.n === n) {
-        text = selection.swapped ? 'Tap the outlined cell to clear the selection, then select it again.'
-          : 'Tap that same cell again to switch to the ' + (first ? 'left column.' : 'top row.');
+        text = 'Tap that same cell again to switch to the ' + (first ? 'left column.' : 'top row.');
       } else {
         text = first ? 'Blue letters are fixed clues. Tap the outlined cell in the top-left corner. We’ll use the O and P below it to find a word.'
           : 'Now tap the outlined I in the top-right square to select its top row.';

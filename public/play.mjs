@@ -121,14 +121,12 @@ function clearSelection(){
 }
 function selectLine(cell, {activate=true}={}){
   let axis=lineFilter?.axis??0;
-  const repeated=activate && lineFilter?.box===cell.box && lineFilter.n===cell.n;
-  if(repeated && lineFilter.swapped)return clearSelection();
   if(activate){
     const onSelectedLine=selectedSlot({...cell,axis})===selectedSlot();
     axis=onSelectedLine ? 1-axis : preferredAxis(puzzle,game,cell.box,cell.n,axis);
   }
   const scrollBefore=lineFilter?.scrollBefore??wordListScroller().scrollTop;
-  lineFilter={...cell,axis,swapped:repeated,scrollBefore};
+  lineFilter={...cell,axis,scrollBefore};
   const count=render();
   wordListScroller().scrollTop=0;
   const entry=selectedWord();
@@ -276,8 +274,8 @@ async function removeSelectedWord(){
 removeWord.addEventListener('click',removeSelectedWord);
 document.addEventListener('click',e=>{
   if(!lineFilter||won||howTo.open)return;
-  if(e.clientY>=board.getBoundingClientRect().bottom&&e.target.matches('#bank, #noMatches, .top, main, body, html'))clearSelection();
-});
+  if(!e.target.closest('#board, button, a, dialog'))clearSelection();
+}, {capture:true});
 hint.addEventListener('click', () => play('hint', {slot:selectedSlot()}));
 $('shareResult').addEventListener('click', async () => {
   const field = $('shareText'), status = $('shareStatus');
