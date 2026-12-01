@@ -188,11 +188,26 @@ export function remove(p,state,from) {
   return true;
 }
 
+export function moveHistoryStatus(state) {
+  return { canUndo: !!state.undo?.length, canRedo: !!state.redo?.length };
+}
+
 export function applyMove(puzzle, state, data) {
   const slot = data.slot;
   const validSlot = Number.isInteger(slot) && slot >= 0 && slot < puzzle.given.length;
+  const before = validSlot ? state.mine[slot] : null;
   let error;
   switch (data.action) {
+    case 'undo':
+    case 'redo': {
+      const undoing = data.action === 'undo';
+      const edit = state[data.action]?.pop();
+      if (!edit) return 'Nothing to ' + data.action + '.';
+      const destination = undoing ? 'redo' : 'undo';
+      (state[destination] ??= []).push(edit);
+      state.mine[edit.slot] = undoing ? edit.before : edit.after;
+      return;
+    }
     case 'place':
       error = attempt(puzzle, state, data.word, slot);
       break;
@@ -203,8 +218,19 @@ export function applyMove(puzzle, state, data) {
       if (slot != null && !validSlot) error = 'Choose a valid line.';
       else if (slot != null && (puzzle.given[slot] || state.hints.includes(slot))) error = 'This word is fixed.';
       else if (addHint(puzzle, state, Math.random, slot) === null) error = 'Remove a conflicting word to make room for the hint.';
-      break;
+      if (!error) {
+        // A newly fixed clue can conflict with words from an earlier position.
+        state.undo = [];
+        state.redo = [];
+      }
+      return error;
     default: error = 'Unknown move.';
+  }
+  if (!error && before !== state.mine[slot]) {
+    const undo = state.undo ??= [];
+    undo.push({ slot, before, after: state.mine[slot] });
+    if (undo.length > 256) undo.shift();
+    state.redo = [];
   }
   return error;
 }

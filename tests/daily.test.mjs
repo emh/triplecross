@@ -129,6 +129,18 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
       const slot = box * 6 + row;
       if (fixed.has(slot) || game.complete) continue;
       ({ game } = await post('action', { ...small, action: 'place', word, slot, revision: game.revision, elapsedMs: 1000 + placed }));
+      if (placed === 0) {
+        assert.equal(game.canUndo, true);
+        const undo = { ...small, action: 'undo', revision: game.revision, elapsedMs: 1000 };
+        await Promise.all([post('action', undo), post('action', undo)]);
+        ({ game } = await start());
+        assert.equal(game.mine[slot], null);
+        assert.equal(game.canUndo, false);
+        assert.equal(game.canRedo, true);
+        ({ game } = await post('action', { ...undo, action: 'redo', revision: game.revision }));
+        assert.equal(game.mine[slot], word);
+        assert.equal(game.canRedo, false);
+      }
       placed++;
     }
   }

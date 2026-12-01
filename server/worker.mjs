@@ -1,4 +1,4 @@
-import { applyMove, completed, emptyGame, puzzleData } from '../public/model.mjs';
+import { applyMove, completed, emptyGame, moveHistoryStatus, puzzleData } from '../public/model.mjs';
 import { assignedPuzzle, assignedPuzzleId } from './calendar.mjs';
 import { practicePuzzleQuery } from './practice.mjs';
 import { historyPage, isArchiveDay } from './history.mjs';
@@ -22,6 +22,7 @@ function referrerHost(value) {
 function snapshot(row, puzzle) {
   const state = JSON.parse(row.state);
   return {
+    ...moveHistoryStatus(state),
     mine: state.mine, hints: state.hints.map(slot => [slot, puzzle.answer[slot]]),
     moves: row.moves, elapsedMs: row.elapsed_ms, revision: row.revision, complete: !!row.completed_at
   };

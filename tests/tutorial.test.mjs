@@ -1,8 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { enumerate, solve } from '../prototype/tools/solver.mjs';
-import { applyMove, completed, emptyGame, matchingWords, preferredAxis, puzzleData } from '../public/model.mjs';
+import { applyMove, completed, emptyGame, matchingWords, moveHistoryStatus, preferredAxis, puzzleData } from '../public/model.mjs';
 import { tutorialBoard } from '../public/tutorial.mjs';
+
+test('undo and redo restore replacements and removals up to the last fixed hint', () => {
+  const puzzle = puzzleData(tutorialBoard), game = emptyGame(puzzle);
+  const move = (action, slot, word) => applyMove(puzzle, game, { action, slot, word });
+  assert.deepEqual(moveHistoryStatus(game), { canUndo: false, canRedo: false });
+  assert.ok(!move('place', 6, 'RID'));
+  assert.ok(!move('place', 6, 'RIB'));
+  assert.ok(!move('remove', 6));
+  assert.ok(!move('undo'));
+  assert.equal(game.mine[6], 'RIB');
+  assert.ok(!move('undo'));
+  assert.equal(game.mine[6], 'RID');
+  assert.ok(!move('place', 6, 'RID')); // No change, so redo still works.
+  assert.ok(move('place', 6, 'XYZ'));
+  assert.ok(!move('redo'));
+  assert.equal(game.mine[6], 'RIB');
+  assert.ok(!move('redo'));
+  assert.equal(game.mine[6], null);
+  assert.equal(game.moves, 2);
+  assert.ok(!move('undo'));
+  assert.ok(!move('place', 3, 'BOP'));
+  assert.ok(move('redo'));
+  assert.ok(!move('hint', 6));
+  assert.ok(move('undo'));
+  assert.deepEqual(game.hints, [6]);
+});
 
 test('the Tiny tutorial teaches legal moves and leaves a uniquely solvable board', () => {
   const puzzle = puzzleData(tutorialBoard);

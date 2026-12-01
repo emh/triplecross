@@ -1,5 +1,5 @@
 import { newId, post, visit } from './api.mjs';
-import {applyMove,completed,emptyGame,formatTime,puzzleData,puzzleNumber,crossing,matchingWords,preferredAxis} from './model.mjs';
+import {applyMove,completed,emptyGame,formatTime,puzzleData,puzzleNumber,crossing,matchingWords,moveHistoryStatus,preferredAxis} from './model.mjs';
 
 const $=id=>document.getElementById(id);
 const board=$('board'), bank=$('bank'), removeWord=$('removeWord'), hint=$('hint');
@@ -169,8 +169,20 @@ function buildBank(){
     el.append(strip);bank.insertBefore(el,actions);
   }
 }
+function syncHistoryButtons() {
+  const available = game && !busy && !won && (!guide || guide.accepts('undo', {}));
+  const history = guide && game ? moveHistoryStatus(game) : game;
+  $('undo').disabled = !available || !history.canUndo;
+  $('redo').disabled = !available || !history.canRedo;
+}
+function setBusy(value) {
+  busy = value;
+  newPractice.disabled = busy;
+  syncHistoryButtons();
+}
 function render(){
   drawBoard();
+  syncHistoryButtons();
   const slot=selectedSlot(), entry=selectedWord();
   bank.hidden=won||Boolean(entry?.fixed);
   const matches=slot!==null&&!bank.hidden ? new Set(matchingWords(puzzle,game,slot)) : null;
@@ -197,8 +209,7 @@ function render(){
 }
 async function play(action, details = {}) {
   if (!game || busy || won) return false;
-  busy = true;
-  newPractice.disabled = true;
+  setBusy(true);
   board.setAttribute('aria-busy', 'true');
   try {
     let refreshed = false;
@@ -227,14 +238,16 @@ async function play(action, details = {}) {
       $('shareResult').focus();
     }
     else if (refreshed) notice('Board updated from your saved game.');
-    else announce(action === 'hint' ? 'Hint added.' : action === 'remove' ? 'Word removed.' : details.word + ' placed.');
+    else {
+      const messages = { hint: 'Hint added.', remove: 'Word removed.', undo: 'Move undone.', redo: 'Move redone.' };
+      announce(messages[action] ?? details.word + ' placed.');
+    }
     return true;
   } catch (error) {
     notice(error.message === 'Failed to fetch' ? 'Connection lost. Try your move again.' : error.message);
     return false;
   } finally {
-    busy = false;
-    newPractice.disabled = false;
+    setBusy(false);
     board.removeAttribute('aria-busy');
   }
 }
@@ -272,6 +285,8 @@ async function removeSelectedWord(){
   }
 }
 removeWord.addEventListener('click',removeSelectedWord);
+$('undo').addEventListener('click', () => play('undo'));
+$('redo').addEventListener('click', () => play('redo'));
 document.addEventListener('click',e=>{
   if(!lineFilter||won||howTo.open)return;
   if(!e.target.closest('#board, button, a, dialog'))clearSelection();
@@ -391,8 +406,7 @@ function showPuzzle(result, selection = null) {
 
 async function changePractice(size, control) {
   if (!practice || !game || busy) return;
-  busy = true;
-  newPractice.disabled = true;
+  setBusy(true);
   control.setAttribute('aria-busy', 'true');
   try {
     const practiceId = newId();
@@ -414,8 +428,7 @@ async function changePractice(size, control) {
     notice('Could not get a new puzzle. Try again.');
   } finally {
     control.removeAttribute('aria-busy');
-    newPractice.disabled = false;
-    busy = false;
+    setBusy(false);
   }
 }
 newPractice.addEventListener('click', () => changePractice(round.size, newPractice));

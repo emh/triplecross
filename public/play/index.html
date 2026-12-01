@@ -42,6 +42,14 @@
       <path d="M20 12a8 8 0 0 0-14-5m-2 5a8 8 0 0 0 14 5"/>
     </svg>
   </button>
+  <div class="move-history" role="group" aria-label="Move history">
+    <button id="undo" type="button" aria-label="Undo" title="Undo" disabled>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 4-6 6 6 6M3 10h11a7 7 0 0 1 7 7v3"/></svg>
+    </button>
+    <button id="redo" type="button" aria-label="Redo" title="Redo" disabled>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 6 6-6 6m6-6H10a7 7 0 0 0-7 7v3"/></svg>
+    </button>
+  </div>
 </div>
 <div id="loading" role="status">Loading puzzle…</div>
 <noscript>Enable JavaScript to play. <a href="../">Read the rules</a>.</noscript>
