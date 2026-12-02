@@ -92,7 +92,7 @@ function renderResults(){
   if (!won) return;
   const time = formatTime(game.elapsedMs);
   const moves = game.moves, hints = game.hints.length;
-  $('shareText').value = `I finished Triple Cross ${sizeTags[round.size]} in ${time} with ${moves} ${moves === 1 ? 'move' : 'moves'} and ${hints} ${hints === 1 ? 'hint' : 'hints'}.`;
+  $('shareText').value = `I finished Triple Cross ${sizeTags[round.size]} #${puzzleNumber(puzzle.bank)} in ${time} with ${moves} ${moves === 1 ? 'move' : 'moves'} and ${hints} ${hints === 1 ? 'hint' : 'hints'}.`;
   $('shareText').hidden = true;
   $('shareStatus').textContent = '';
   $('finish-time').textContent=time;
