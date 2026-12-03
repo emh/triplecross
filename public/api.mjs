@@ -37,5 +37,9 @@ const visitId = newId();
 export function visit(page) {
   let referrer;
   try { referrer = new URL(document.referrer).origin; } catch {}
-  return post('visit', { id: visitId, page, referrer });
+  const tags = new URLSearchParams(location.search);
+  return post('visit', {
+    id: visitId, page, referrer,
+    source: tags.get('utm_source'), medium: tags.get('utm_medium'), campaign: tags.get('utm_campaign')
+  });
 }

@@ -79,6 +79,7 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   const [tinyBoard] = JSON.parse(await readFile(new URL('../server/puzzles/puzzles-tiny.json', import.meta.url)));
   await db.prepare('INSERT INTO puzzles VALUES (?,?,?)').bind('tiny', 3, JSON.stringify(tinyBoard)).run();
   await migrate('0009_puzzle_catalog.sql');
+  await migrate('0010_visit_attribution.sql');
   assert.deepEqual((await db.prepare('SELECT day,size,puzzle_id FROM daily_puzzles').all()).results,
     [{ day: '2026-01-02', size: 4, puzzle_id: '4-0' }]);
   assert.deepEqual((await db.prepare('SELECT day,size FROM games').all()).results, [{ day: '2026-01-02', size: 4 }]);
@@ -88,7 +89,8 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
     assert.equal(new Set(replacement.clues.map(([box]) => box)).size, 9);
   }
   await db.prepare("DELETE FROM games WHERE visitor_id='tester'").run();
-  const visit = { id: crypto.randomUUID(), page: 'home', referrer: 'https://example.org/private/search' };
+  const visit = { id: crypto.randomUUID(), page: 'home', referrer: 'https://example.org/private/search',
+    source: ' roundup ', medium: 'directory', campaign: 'launch' };
   const [home, concurrentHome] = await Promise.all([post('visit', visit), post('visit', visit)]);
   assert.deepEqual(home.previews, concurrentHome.previews);
   for (const size of [2, 3, 4, 5]) {
@@ -98,6 +100,8 @@ test('the daily API shares assignments, resumes play, and records retry-safe sta
   }
   assert.equal(await db.prepare('SELECT count(*) FROM visits').first('count(*)'), 1);
   assert.equal(await db.prepare('SELECT referrer_host FROM visits').first('referrer_host'), 'example.org');
+  assert.deepEqual((await db.prepare('SELECT source,medium,campaign FROM visit_attribution').all()).results,
+    [{ source: 'roundup', medium: 'directory', campaign: 'launch' }]);
   assert.equal(await db.prepare('SELECT count(*) FROM games').first('count(*)'), 0);
 
   const start = () => post('start', { size: 3 });

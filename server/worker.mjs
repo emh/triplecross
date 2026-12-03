@@ -19,6 +19,8 @@ function referrerHost(value) {
   } catch { return null; }
 }
 
+const visitLabel = (value, limit = 100) => typeof value === 'string' ? value.trim().slice(0, limit) || null : null;
+
 function snapshot(row, puzzle) {
   const state = JSON.parse(row.state);
   return {
@@ -59,8 +61,14 @@ async function api(request, env, path) {
   }
   if (path === '/api/visit') {
     if (!uuid.test(data.id) || !['home', 'play', 'history'].includes(data.page)) return json({ error: 'Invalid visit.' }, 400);
-    await db.prepare('INSERT OR IGNORE INTO visits (visitor_id,visit_id,page,referrer_host) VALUES (?,?,?,?)')
-      .bind(visitor, data.id, data.page, referrerHost(data.referrer)).run();
+    const writes = [db.prepare('INSERT OR IGNORE INTO visits (visitor_id,visit_id,page,referrer_host) VALUES (?,?,?,?)')
+      .bind(visitor, data.id, data.page, referrerHost(data.referrer))];
+    const attribution = [visitLabel(data.source), visitLabel(data.medium), visitLabel(data.campaign),
+      visitLabel(request.cf?.country, 2), visitLabel(request.cf?.region, 80)];
+    if (attribution.some(Boolean)) writes.push(db.prepare(`INSERT OR IGNORE INTO visit_attribution
+      (visitor_id,visit_id,source,medium,campaign,country,region) VALUES (?,?,?,?,?,?,?)`)
+      .bind(visitor, data.id, ...attribution));
+    await db.batch(writes);
     if (data.page === 'history') return json({ day: today });
     const { results } = await db.prepare('SELECT size, completed_at IS NOT NULL AS complete FROM games WHERE visitor_id=? AND day=?')
       .bind(visitor, today).all();
